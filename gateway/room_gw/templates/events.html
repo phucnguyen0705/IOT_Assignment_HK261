@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trung tâm sự kiện – Smart Room</title>
+<style>
+  :root { --bg:#f4f6f8; --card:#fff; --ink:#1c2830; --muted:#607079; --accent:#1565c0; --bad:#c62828; --ok:#2e7d32; --line:#e3e8ea; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:12px 16px; background:var(--accent); color:#fff; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center; }
+  header a { color:#fff; }
+  main { padding:16px; display:grid; gap:16px; max-width:1200px; margin:0 auto; }
+  .card { background:var(--card); border-radius:8px; padding:14px; box-shadow:0 1px 3px #0002; min-width:0; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  select, input, button, .btn { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .btn { text-decoration:none; }
+  .stats { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
+  .stat .n { font-size:32px; font-weight:600; line-height:1.1; }
+  .muted { color:var(--muted); font-size:13px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { font-size:12px; padding:2px 8px; border-radius:10px; background:var(--bg); }
+  svg { width:100%; height:110px; display:block; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { padding:6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  th { font-size:12px; color:var(--muted); font-weight:600; }
+  .type { font-size:12px; font-weight:600; padding:2px 6px; border-radius:4px; background:var(--bg); white-space:nowrap; }
+  .type.AI { background:#fbebeb; color:var(--bad); }
+  .type.AI_CLEARED { background:#e5f4e4; color:var(--ok); }
+  .type.OFFLINE { background:#f0efec; }
+  tr.new { animation:flash 2s ease-out; }
+  @keyframes flash { from { background:#fff3c4; } to { background:transparent; } }
+  img.thumb { width:72px; height:54px; object-fit:cover; border-radius:4px; cursor:zoom-in; }
+  #alert { display:none; background:var(--bad); color:#fff; padding:10px 14px; border-radius:8px; font-weight:600; }
+  #lightbox { position:fixed; inset:0; background:#000c; display:none; align-items:center; justify-content:center; padding:16px; cursor:zoom-out; }
+  #lightbox img { max-width:100%; max-height:100%; border-radius:6px; }
+  .scroll { overflow-x:auto; }
+  @media (max-width:600px) { td.detail { min-width:180px; } }
+</style>
+</head>
+<body>
+<header><strong>Trung tâm sự kiện</strong><a href="/">← Giám sát phòng</a></header>
+<main>
+  <div id="alert" role="alert"></div>
+
+  <section class="card filters" aria-label="Bộ lọc">
+    <select id="device"><option value="">Mọi phòng</option></select>
+    <select id="type">
+      <option value="">Mọi loại</option>
+      <option value="AI">AI phát hiện</option><option value="AI_CLEARED">AI hết sự kiện</option>
+      <option value="ONLINE">Online</option><option value="OFFLINE">Offline</option>
+      <option value="RPC">Lệnh CoreIOT</option><option value="LOCAL_UI">Lệnh Web UI</option>
+      <option value="CAMERA">Camera</option><option value="ATTRIBUTES">Cấu hình</option>
+    </select>
+    <span id="ranges"></span>
+    <input id="q" type="search" placeholder="Tìm trong chi tiết…" size="16">
+    <a id="csv" class="btn" href="/api/events.csv">Xuất CSV</a>
+  </section>
+
+  <section class="stats">
+    <div class="card stat"><div class="n" id="nAll">–</div><div class="muted">Sự kiện trong khoảng</div></div>
+    <div class="card stat"><div class="n" id="nAi" style="color:var(--bad)">–</div><div class="muted">AI phát hiện</div></div>
+    <div class="card stat"><div class="n" id="nOff">–</div><div class="muted">Lần mất kết nối</div></div>
+    <div class="card stat"><div class="n" id="nImg">–</div><div class="muted">Sự kiện có ảnh</div></div>
+  </section>
+
+  <section class="card">
+    <strong>AI phát hiện theo thời gian</strong>
+    <svg id="chart" viewBox="0 0 600 110" preserveAspectRatio="none" role="img" aria-label="Số sự kiện AI theo khoảng thời gian"></svg>
+    <div class="muted" id="chartInfo"></div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section class="card scroll">
+    <table>
+      <thead><tr><th>Thời gian</th><th>Phòng</th><th>Loại</th><th>Chi tiết</th><th>Ảnh</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="muted" id="count"></div>
+  </section>
+</main>
+<div id="lightbox"><img alt="Ảnh lúc phát hiện sự kiện"></div>
+
+<script>
+const RANGES = [["1 giờ", 60], ["24 giờ", 1440], ["7 ngày", 10080], ["Tất cả", 0]];
+const TYPE_LABEL = {AI: "AI phát hiện", AI_CLEARED: "AI hết sự kiện", ONLINE: "Online", OFFLINE: "Offline",
+  RPC: "Lệnh CoreIOT", LOCAL_UI: "Lệnh Web UI", CAMERA: "Camera", ATTRIBUTES: "Cấu hình"};
+let minutes = 1440, lastId = null, seenAi = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = ms => new Date(ms).toLocaleString("vi-VN");
+
+$("ranges").innerHTML = RANGES.map(([l, m]) => `<button data-m="${m}">${l}</button>`).join(" ");
+$("ranges").onclick = e => { if (e.target.dataset.m !== undefined) { minutes = +e.target.dataset.m; load(); } };
+["device", "type"].forEach(id => $(id).onchange = load);
+let qTimer; $("q").oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(load, 300); };
+$("lightbox").onclick = () => $("lightbox").style.display = "none";
+
+function query() {
+  const p = new URLSearchParams({minutes, device: $("device").value, type: $("type").value, q: $("q").value});
+  return p.toString();
+}
+
+async function loadDevices() {
+  const r = await (await fetch("/api/devices")).json();
+  const cur = $("device").value;
+  $("device").innerHTML = '<option value="">Mọi phòng</option>' +
+    r.devices.map(d => `<option ${d.name === cur ? "selected" : ""}>${esc(d.name)}</option>`).join("");
+}
+
+function drawChart(events) {
+  const ai = events.filter(e => e.type === "AI");
+  const now = Date.now(), span = (minutes || 0) * 60000 || (events.length ? now - events[events.length - 1].ts : 3600000) || 3600000;
+  const n = 24, w = 600 / n, buckets = new Array(n).fill(0);
+  ai.forEach(e => { const i = Math.min(n - 1, Math.floor((e.ts - (now - span)) / span * n)); if (i >= 0) buckets[i]++; });
+  const max = Math.max(1, ...buckets);
+  $("chart").innerHTML = buckets.map((v, i) => {
+    const h = v / max * 95;
+    return `<rect x="${i * w + 2}" y="${105 - h}" width="${w - 4}" height="${h}" rx="2" fill="${v ? "#c62828" : "#e3e8ea"}"><title>${v} sự kiện</title></rect>`;
+  }).join("") + '<line x1="0" y1="105.5" x2="600" y2="105.5" stroke="#cfd8dc"/>';
+  const spanTxt = span >= 86400000 ? `${Math.round(span / 86400000)} ngày` : `${Math.round(span / 3600000) || 1} giờ`;
+  $("chartInfo").textContent = `Trái: ${spanTxt} trước → phải: bây giờ · ${ai.length} sự kiện AI · cột cao nhất ${ai.length ? max : 0} sự kiện`;
+}
+
+async function load() {
+  document.querySelectorAll("#ranges button").forEach(b => b.classList.toggle("on", +b.dataset.m === minutes));
+  $("csv").href = "/api/events.csv?" + query();
+  const [ev, st] = await Promise.all([
+    fetch("/api/events?limit=500&" + query()).then(r => r.json()),
+    fetch("/api/events/stats?minutes=" + minutes).then(r => r.json())]);
+  const events = ev.events;
+  $("nAll").textContent = Object.values(st.by_type).reduce((a, b) => a + b, 0);
+  $("nAi").textContent = st.by_type.AI || 0;
+  $("nOff").textContent = st.by_type.OFFLINE || 0;
+  $("nImg").textContent = events.filter(e => e.image).length;
+  $("chips").innerHTML = Object.entries(st.by_device).map(([d, c]) => `<span class="chip">${esc(d)}: ${c}</span>`).join("");
+  drawChart(events);
+
+  const newest = events.length ? events[0].id : null;
+  $("rows").innerHTML = events.map(e => `<tr class="${lastId !== null && e.id > lastId ? "new" : ""}">
+      <td>${fmt(e.ts)}</td><td>${esc(e.device)}</td>
+      <td><span class="type ${esc(e.type)}">${esc(TYPE_LABEL[e.type] || e.type)}</span></td>
+      <td class="detail">${esc(e.detail)}</td>
+      <td>${e.image ? `<img class="thumb" src="/api/events/${e.id}/image" alt="Ảnh sự kiện ${e.id}" data-full="/api/events/${e.id}/image">` : ""}</td>
+    </tr>`).join("") || '<tr><td colspan="5" class="muted">Không có sự kiện trong khoảng này</td></tr>';
+  $("count").textContent = `${events.length} sự kiện hiển thị (tối đa 500)`;
+  if (newest !== null) lastId = Math.max(lastId ?? 0, newest);
+}
+
+async function watchAi() {   // phát hiện sự kiện AI mới trong lúc trang đang mở
+  const r = await (await fetch("/api/events?type=AI&limit=1")).json();
+  const e = r.events[0];
+  if (e && seenAi !== null && e.id > seenAi) {
+    $("alert").textContent = `${fmt(e.ts)} · ${e.device}: ${e.detail}`;
+    $("alert").style.display = "block";
+    load();
+  }
+  if (e) seenAi = Math.max(seenAi ?? 0, e.id); else if (seenAi === null) seenAi = 0;
+}
+
+$("rows").onclick = e => {
+  if (e.target.dataset.full) { $("lightbox").querySelector("img").src = e.target.dataset.full; $("lightbox").style.display = "flex"; }
+};
+$("alert").onclick = () => $("alert").style.display = "none";
+
+loadDevices().then(load).then(watchAi);
+setInterval(() => watchAi().catch(() => {}), 5000);
+setInterval(() => load().catch(() => {}), 15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+__pycache__/
+.ruff_cache/
+.pio/
+.vscode/
+*.csv
+gateway/config.json
+gateway/data/
+gateway/models/*
+gateway/firmware/*.bin
+!gateway/models/face_detection_yunet_2023mar.onnx
+!gateway/models/object_detection_yolox_2022nov.onnx
+.agents/
+report/

@@ -1,0 +1,22 @@
+# Room 1 – Tasmota. Dán từng dòng vào Console (Serial Monitor hoặc web của mạch: Tools > Console).
+# Hướng dẫn đầy đủ: room1_tasmota/README.md
+
+# 1) Wi-Fi 2,4 GHz (cùng mạng với PC chạy Gateway). Ghi lại IP của mạch trong log "HTP: Web server active ..."
+Backlog SSId1 <ten-wifi>; Password1 <mat-khau-wifi>
+
+# 2) Giờ Việt Nam (cần cho TinyML OFF)
+Backlog Timezone 7; NtpServer1 pool.ntp.org
+
+# 3) Relay1 = đèn, Relay2 = quạt trên hai chân trống (relay "ảo"); không tự bật khi cấp điện.
+#    KHÔNG gán chân NeoPixel (GPIO45) trong Module – room.be tự điều khiển (CFG["rgb_pin"] = 45).
+Backlog Module 0; GPIO48 224; GPIO5 225; PowerOnState 0
+
+# 4) MQTT tới Mosquitto trên PC (IP lấy bằng ipconfig). Thay change-me bằng mật khẩu MQTT thật (đặt bằng mosquitto_passwd)
+Backlog DeviceName Room1; Topic room1; MqttHost <IP-PC>; MqttPort 1883; MqttUser gateway; MqttPassword change-me; TelePeriod 60
+
+
+# 6) Tải tinyml_model.be, room.be, autoexec.be: Tools > Manage File System > Upload, rồi:
+Restart 1
+
+# Kiểm tra: log có "ROOM: TinyML ... đã nạp" và "MQT: tele/room1/ROOM = {...}"; trang chính có nút "Smart room" (/room).
+# Lệnh tuỳ biến: RoomAuto 0|1   RoomAutoOff <giây 30..7200>   RoomML 0|1   RoomMotion <số>

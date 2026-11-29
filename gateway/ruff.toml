@@ -1,0 +1,9 @@
+line-length = 120
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "B", "UP"]
+
+[lint.per-file-ignores]
+# bảng ca kiểm thử viết trên một dòng cho dễ đối chiếu; fixture broker được nhập từ test_integration
+"tests/campaign/*" = ["E501", "F811"]

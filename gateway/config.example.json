@@ -1,0 +1,14 @@
+{
+  "local_mqtt": {"host": "127.0.0.1", "port": 1883, "username": "gateway", "password": "change-me"},
+  "coreiot": {"host": "app.coreiot.io", "port": 1883, "access_token": "GATEWAY_ACCESS_TOKEN"},
+  "devices": {"room1": "Room1"},
+  "device_type": "room-node",
+  "rpc_timeout_s": 3,
+  "db_path": "data/gateway.db",
+  "model_path": "models/iforest.joblib",
+  "ai": {"period_s": 60, "window_min": 15,
+         "rules": {"open_hour": 7, "close_hour": 21, "capacity": 40, "waste_min": 10, "motion_threshold": 8}},
+  "cameras": {"room1": {"device": 0, "period_s": 2, "send_motion": true, "count_people": true}},
+  "web": {"host": "0.0.0.0", "port": 8080},
+  "log_level": "INFO"
+}

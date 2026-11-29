@@ -1,0 +1,95 @@
+{
+  "presence": {
+    "samples": 43200,
+    "auc": 0.9895,
+    "threshold_on": 0.6,
+    "threshold_off": 0.4,
+    "tinyml": {
+      "accuracy": 0.9433,
+      "precision": 0.9434,
+      "recall": 0.9344,
+      "f1": 0.9389,
+      "false_absent_min": 44.0,
+      "false_present_min": 37.6,
+      "state_changes": 659
+    },
+    "rule_threshold_4_hold_10s": {
+      "accuracy": 0.795,
+      "precision": 0.9445,
+      "recall": 0.5949,
+      "f1": 0.73,
+      "false_absent_min": 271.8,
+      "false_present_min": 23.5,
+      "state_changes": 2008
+    }
+  },
+  "off": {
+    "samples": 3519,
+    "positive_rate": 0.7923,
+    "accuracy": 0.836,
+    "precision": 0.9273,
+    "recall": 0.8605,
+    "f1": 0.8927,
+    "auc": 0.8873,
+    "threshold": 0.75,
+    "policy": {
+      "fixed_1min": {
+        "waste_min": 0,
+        "offs": 177,
+        "wrong_offs": 136,
+        "wrong_rate": 0.7684
+      },
+      "fixed_3min": {
+        "waste_min": 319,
+        "offs": 109,
+        "wrong_offs": 68,
+        "wrong_rate": 0.6239
+      },
+      "fixed_5min": {
+        "waste_min": 524,
+        "offs": 80,
+        "wrong_offs": 40,
+        "wrong_rate": 0.5
+      },
+      "fixed_7min": {
+        "waste_min": 683,
+        "offs": 61,
+        "wrong_offs": 26,
+        "wrong_rate": 0.4262
+      },
+      "fixed_10min": {
+        "waste_min": 853,
+        "offs": 48,
+        "wrong_offs": 15,
+        "wrong_rate": 0.3125
+      },
+      "tinyml": {
+        "waste_min": 749,
+        "offs": 50,
+        "wrong_offs": 16,
+        "wrong_rate": 0.32
+      }
+    },
+    "cost": {
+      "fixed_1min": 1360.0,
+      "fixed_3min": 999.0,
+      "fixed_5min": 924.0,
+      "fixed_7min": 943.0,
+      "fixed_10min": 1003.0,
+      "tinyml": 909.0
+    },
+    "best_fixed": "fixed_5min",
+    "wrong_cost_min": 10.0
+  },
+  "meta": {
+    "version": "20261129-s1",
+    "params": {
+      "presence": 65,
+      "off": 65
+    },
+    "source": {
+      "presence": "simulate",
+      "off": "simulate"
+    }
+  }
+}

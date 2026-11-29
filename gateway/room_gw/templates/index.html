@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Room Gateway</title>
+<style>
+  :root { --bg:#f4f6f8; --card:#fff; --ink:#1c2830; --muted:#607079; --accent:#1565c0; --off:#cfd8dc; --bad:#c62828; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:12px 16px; background:var(--accent); color:#fff; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  main { padding:16px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); }
+  .card { background:var(--card); border-radius:8px; padding:14px; box-shadow:0 1px 3px #0002; }
+  .big { font-size:48px; font-weight:600; line-height:1; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0; align-items:center; }
+  .muted { color:var(--muted); font-size:13px; }
+  button { border:0; border-radius:6px; padding:8px 12px; cursor:pointer; background:var(--off); }
+  button.on { background:var(--accent); color:#fff; }
+  .bad { color:var(--bad); font-weight:600; }
+  svg { width:100%; height:120px; background:var(--bg); border-radius:6px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td { padding:4px; border-bottom:1px solid #e3e8ea; }
+  select { padding:4px; }
+</style>
+</head>
+<body>
+<header><strong>Smart Room – Gateway local</strong><span><a href="/events" style="color:#fff;margin-right:12px">Trung tâm sự kiện</a><span id="status"></span></span></header>
+<main>
+  <div id="devices" style="display:contents"></div>
+  <section class="card">
+    <h3>Lịch sử 60 phút</h3>
+    <div class="row"><select id="dev"></select>
+      <select id="key"><option>people</option><option>vacant_s</option><option>light</option><option>anomaly_score</option><option>cam_motion</option><option>chip_temp</option></select></div>
+    <svg viewBox="0 0 300 120" preserveAspectRatio="none"><polyline id="line" fill="none" stroke="#1565c0" stroke-width="1.5"/></svg>
+    <div class="muted" id="range"></div>
+  </section>
+  <section class="card"><h3>Nhật ký sự kiện</h3><table id="events"></table></section>
+</main>
+<script>
+const fmtTime = ms => new Date(ms).toLocaleTimeString("vi-VN");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function post(url, body) {
+  const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  if (!r.ok) alert("Thiết bị không xác nhận lệnh");
+  refresh();
+}
+
+function deviceCard(d) {
+  const v = d.values, node = esc(d.node);
+  const btn = (label, on, call) => `<button class="${on ? "on" : ""}" onclick="${call}">${label}: ${on ? "BẬT" : "TẮT"}</button>`;
+  return `<section class="card">
+    <h3>${esc(d.name)} <span class="${d.online ? "muted" : "bad"}">${d.online ? "online" : "offline"}</span></h3>
+    <div class="row"><span class="big">${v.people ?? "–"}</span><span class="muted">người<br>trống ${v.vacant_s ?? 0} s · tự tắt sau ${v.auto_off_s ?? "–"} s</span></div>
+    <div class="row">
+      ${btn("Đèn", v.light, `post('/api/relay',{node:'${node}',ch:1,on:${!v.light}})`)}
+      ${btn("Quạt", v.fan, `post('/api/relay',{node:'${node}',ch:2,on:${!v.fan}})`)}
+      ${btn("Tự động", v.auto, `post('/api/auto',{node:'${node}',on:${!v.auto}})`)}
+    </div>
+    ${d.camera ? `<img src="/api/camera/${node}?t=${Date.now()}" alt="camera ${node}"
+        style="width:100%;border-radius:6px;margin-bottom:6px" onerror="this.style.display='none'">
+      <div class="muted">Camera: ${d.camera === "offline" ? '<span class="bad">mất kết nối</span>'
+        : (d.camera === "phone" ? "điện thoại" : "webcam laptop")}${v.cam_people != null ? ` · thấy <b>${v.cam_people}</b> người` : ""} · chuyển động ${v.cam_motion ?? "–"}</div>` : ""}
+    <div class="muted">Cập nhật ${d.last_seen ? fmtTime(d.last_seen) : "–"} · chip ${v.chip_temp ?? "–"} °C
+      ${d.ai_event ? ` · <span class="bad">AI: ${esc(d.ai_event)}</span>` : ""}</div>
+  </section>`;
+}
+
+async function refresh() {
+  const r = await (await fetch("/api/devices")).json();
+  document.getElementById("status").textContent =
+    `CoreIOT: ${r.coreiot_connected ? "đã kết nối" : "mất kết nối"} · outbox: ${r.outbox_size}`;
+  document.getElementById("devices").innerHTML = r.devices.map(deviceCard).join("");
+  const sel = document.getElementById("dev"), cur = sel.value;
+  sel.innerHTML = r.devices.map(d => `<option ${d.name === cur ? "selected" : ""}>${esc(d.name)}</option>`).join("");
+  const ev = await (await fetch("/api/events?limit=15")).json();
+  document.getElementById("events").innerHTML = ev.events.map(e =>
+    `<tr><td>${fmtTime(e.ts)}</td><td>${esc(e.device)}</td><td>${esc(e.type)}</td><td>${esc(e.detail)}</td></tr>`).join("");
+  drawChart();
+}
+
+async function drawChart() {
+  const dev = document.getElementById("dev").value, key = document.getElementById("key").value;
+  if (!dev) return;
+  const pts = (await (await fetch(`/api/history?device=${encodeURIComponent(dev)}&key=${key}&minutes=60`)).json()).points;
+  const line = document.getElementById("line"), info = document.getElementById("range");
+  if (pts.length < 2) { line.setAttribute("points", ""); info.textContent = "Chưa đủ dữ liệu"; return; }
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+  const vs = pts.map(p => p[1]), lo = Math.min(...vs), hi = Math.max(...vs), span = (hi - lo) || 1;
+  line.setAttribute("points", pts.map(([t, v]) =>
+    `${((t - t0) / (t1 - t0 || 1) * 300).toFixed(1)},${(115 - (v - lo) / span * 110).toFixed(1)}`).join(" "));
+  info.textContent = `${key}: min ${lo.toFixed(1)} · max ${hi.toFixed(1)} · ${pts.length} mẫu`;
+}
+
+document.getElementById("dev").onchange = drawChart;
+document.getElementById("key").onchange = drawChart;
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
