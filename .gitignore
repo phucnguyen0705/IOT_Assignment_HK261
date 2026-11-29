@@ -11,3 +11,11 @@ gateway/firmware/*.bin
 !gateway/models/object_detection_yolox_2022nov.onnx
 .agents/
 report/
+# Chặn tệp có thể chứa Wi-Fi / MQTT / token
+**/config.h
+.env
+.env.*
+*.pem
+*.key
+*secret*
+*credentials*
