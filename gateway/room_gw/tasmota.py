@@ -4,9 +4,10 @@ from __future__ import annotations
 import math
 
 # Khoá số trong tele/<node>/ROOM được chuyển nguyên lên CoreIOT và lưu SQLite
-NON_NEGATIVE = ("people", "vacant_s", "auto_off_s", "ml", "ml_presence", "ml_off")
+NON_NEGATIVE = ("people", "vacant_s", "auto_off_s", "ml", "ml_presence", "ml_off", "cam_online", "cam_motion")
 ROOM_NUMERIC = ("people", "vacant_s", "light", "fan", "auto", "auto_off_s", "rssi_max", "chip_temp", "wifi_rssi",
-                "ml", "ml_presence", "ml_off")       # ml_*: kết quả TinyML trên node (0..1)
+                "ml", "ml_presence", "ml_off",       # ml_*: kết quả TinyML trên node (0..1)
+                "cam_online", "cam_motion", "ble_rssi")   # camera điện thoại gửi thẳng tới node qua BLE (Room2)
 
 
 def parse_topic(topic: str) -> tuple[str, str, str] | None:

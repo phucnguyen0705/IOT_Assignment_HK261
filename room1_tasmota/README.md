@@ -1,19 +1,31 @@
 # Room1 – Tasmota + Berry + TinyML (ESP32-S3 YoloUNO)
 
+> Các tệp Berry ở đây **dùng chung cho Room1 và Room2**. Room2 (ESP32-S3 thứ hai, camera điện thoại qua BLE,
+> đèn GPIO45, quạt GPIO48, firmware `tasmota32s3-room-ble`): xem [room2_tasmota/README.md](../room2_tasmota/README.md).
+
 Room1 là mạch YoloUNO chạy **Tasmota tự build (tasmota32s3 + Berry)**. Phần logic nằm trong các tệp Berry tải lên bộ nhớ của mạch,
 nên đổi chức năng **không cần build lại firmware**.
 
 | Tệp | Tải lên mạch? | Vai trò |
 |---|---|---|
-| `room.be` | có | Chương trình chính: đèn/quạt (Relay1/Relay2), LED NeoPixel, nhận biết người (TinyML + camera), TinyML tắt sớm, trang `/room`, gửi `tele/room1/ROOM`, dự phòng khi mất MQTT |
+| `room.be` | có | Chương trình chính (chung Room1/Room2): đèn/quạt (Relay1/Relay2), LED NeoPixel (tự bỏ khi GPIO45 là relay), camera BLE (Room2), nhận biết người (TinyML + camera), TinyML tắt sớm, trang `/room`, gửi `tele/room1/ROOM`, dự phòng khi mất MQTT |
 | `autoexec.be` | có | Tasmota tự chạy khi khởi động: nạp `tinyml_model.be` (nếu có) rồi `room.be` |
 | `tinyml_model.be` | có | Trọng số 2 mô hình TinyML (sinh bởi `gateway/tools/train_tinyml.py`, không sửa tay) |
 | `user_config_override.h` | không – chép vào mã nguồn Tasmota | Tên thiết bị / phiên bản firmware khi build |
-| `platformio_override.ini` | không – chép vào mã nguồn Tasmota | Môi trường build `tasmota32s3-room` |
+| `platformio_override.ini` | không – chép vào mã nguồn Tasmota | Môi trường build `tasmota32s3-room` (Room1) và `tasmota32s3-room-ble` (Room2) |
 | `setup_commands.txt` | không | Các lệnh Console cấu hình lần đầu |
 
-## 1. Build và nạp firmware (PlatformIO IDE trong VS Code)
-Chỉ làm một lần (hoặc khi muốn bản firmware mới để thử OTA).
+## 1. Build và nạp firmware
+Chỉ làm một lần, hoặc khi cần bản firmware mới để thử OTA.
+
+**Cách nhanh, bằng Run Task (chọn `room1`):**
+1. **E1. Build firmware + chép vào Gateway**: tự chép `platformio_override.ini`, `user_config_override.h` sang
+   `..\tasmota`, build `tasmota32s3-room`, chép `.bin` vào `gateway\firmware\`.
+2. **E2. Nạp firmware lần đầu qua USB**: nhập cổng COM; esptool ghi `tasmota32s3-room.factory.bin`. Báo
+   `Failed to connect` thì giữ BOOT, bấm RST, thả BOOT rồi chạy lại.
+3. Sang mục 2 (task **B1**).
+
+**Cách làm bằng tay (PlatformIO IDE):**
 
 1. Tải mã nguồn Tasmota (nhánh `development`), giải nén, mở thư mục trong VS Code có cài **PlatformIO IDE**.
 2. Chép vào mã nguồn Tasmota:
@@ -28,6 +40,12 @@ Lỗi `Permission denied ... tasmota.ino.cpp`: đóng tab tệp đó, xoá `tasm
 cũ trong Task Manager, thêm thư mục Tasmota vào danh sách loại trừ của Windows Security, build lại.
 
 ## 2. Cấu hình lần đầu (Serial Monitor hoặc Tools → Console trên web của mạch)
+**Cách nhanh (khuyên dùng):** VS Code → Run Task **B1. Cấu hình mạch: Wi-Fi, MQTT, GPIO** → chọn `room1` → nhập cổng
+COM (Device Manager → Ports), tên và mật khẩu Wi-Fi. Script `gateway/tools/setup_board.py` gửi một lệnh Backlog
+qua USB gồm Wi-Fi, giờ, GPIO, Topic, MQTT (IP PC tự dò; user/mật khẩu lấy từ `gateway/config.json`), rồi in IP
+của mạch. Đổi Wi-Fi khi mạch đang online: ở ô cổng gõ `mqtt`. (Đóng Serial Monitor trước khi chạy.)
+
+Cách gõ tay:
 Gõ từng lệnh, chờ mạch khởi động lại nếu có.
 
 ```
@@ -48,6 +66,9 @@ Backlog DeviceName Room1; Topic room1; MqttHost <IP-PC>; MqttPort 1883; MqttUser
 
 
 ## 3. Tải chương trình Berry lên mạch
+Nhanh: task **B2** (chọn `room1`) nạp cả 3 tệp qua MQTT rồi Restart. Sau khi sửa `room.be`: task **B3**.
+
+Cách bằng trình duyệt:
 1. Mở `http://<IP-mạch>` → **Tools → Manage File System**.
 2. **Choose File → Upload** lần lượt: `tinyml_model.be`, `room.be`, `autoexec.be`.
    (Sửa nhanh tại chỗ: bấm biểu tượng 📝 cạnh tên tệp, sửa, **Save**. Không bấm 🔥 – đó là xoá.)
@@ -73,6 +94,7 @@ Khi Gateway gửi dữ liệu camera (`"send_motion": true` trong `gateway/confi
 | `ml_min_vacant_s` | 60 | TinyML OFF chỉ xét khi phòng đã trống ít nhất bấy nhiêu giây |
 | `fallback_after_s` | 60 | Mất MQTT quá thời gian này → mạch tự tắt khi phòng trống đủ `auto_off_s` |
 | `pub_period_s` | 10 | Chu kỳ gửi `tele/room1/ROOM` |
+| `ble_cam` | true | Nhận camera điện thoại qua BLE nếu firmware có BLE (Room2) |
 
 ## 5. Lệnh Console
 | Lệnh | Tác dụng |
@@ -82,6 +104,7 @@ Khi Gateway gửi dữ liệu camera (`"send_motion": true` trong `gateway/confi
 | `RoomAutoOff <30..7200>` | Số giây phòng trống trước khi RuleChain tắt (mặc định 600; mất khi khởi động lại – đặt bền bằng shared attribute `auto_off_s` trên CoreIOT) |
 | `RoomML 0\|1` | Tắt/bật TinyML; trả về phiên bản mô hình đang nạp |
 | `RoomMotion <số>` | Thử tay: đưa một mẫu chuyển động vào mô hình PRESENCE, trả xác suất |
+| `RoomBle` | Room2: trạng thái nhận camera điện thoại qua BLE (`online`, `packets`, `rssi`, `motion`); Room1 trả `"RoomBle":0` |
 | `Status 0`, `Status 2`, `Status 5` | Thông tin chung, phiên bản firmware, mạng |
 
 ## 6. Telemetry `tele/room1/ROOM`
@@ -92,6 +115,7 @@ Khi Gateway gửi dữ liệu camera (`"send_motion": true` trong `gateway/confi
 | `presence_src` | `tinyml` (có dữ liệu camera) hoặc `none` |
 | `ml`, `ml_presence`, `ml_off` | Có mô hình; xác suất có người; xác suất nên tắt (chỉ khi đang xét) |
 | `chip_temp`, `wifi_rssi` | Nhiệt độ chip, sóng Wi-Fi |
+| `cam_online`, `cam_motion`, `cam_source`, `ble_rssi` | Chỉ Room2: camera điện thoại qua BLE (`phone_ble`/`offline`), sóng BLE |
 
 LED NeoPixel đóng vai **quạt** (Relay2): quạt bật = **xanh dương**, quạt tắt = LED tắt. Đèn (Relay1) = LED thường trên GPIO48.
 Log `ROOM: TinyML tắt đèn/quạt (p=0.93, trống 120 s)` khi mô hình OFF tắt sớm.
@@ -105,8 +129,8 @@ Tải `room1_tasmota/tinyml_model.be` mới lên mạch, `Restart 1`. Chi tiết
 [README chính, mục 6](../README.md#6-tinyml-dữ-liệu-huấn-luyện-xuất-mô-hình).
 
 ## 8. OTA (cập nhật firmware từ xa)
-1. Build bản mới (chỉ **Build**, không Upload), chép `build_output\firmware\tasmota32s3-room.bin` (không phải `.factory.bin`)
-   vào `gateway\firmware\`.
+Nhanh: task **E1** rồi **E3** (chọn `room1`). Để có minh chứng T14 qua CoreIOT:
+1. Build bản mới bằng task **E1** (tệp `tasmota32s3-room.bin`, không phải `.factory.bin`, được chép vào `gateway\firmware\`).
 2. Kiểm tra `http://<IP-PC>:8080/firmware/tasmota32s3-room.bin` trả về tệp.
 3. CoreIOT → Room1 → Attributes → **Shared attributes**: thêm `fw_title`, `fw_url`
    (`http://<IP-PC>:8080/firmware/tasmota32s3-room.bin`), cuối cùng `fw_version` (ví dụ `1.0.2`).

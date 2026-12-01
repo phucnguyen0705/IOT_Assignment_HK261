@@ -32,6 +32,7 @@ class Device:
     attrs: dict = field(default_factory=dict)
     members: str = ""
     last_ai_event: str | None = None
+    ble_cam: str | None = None     # phone_ble / offline: camera điện thoại gửi thẳng tới node qua BLE
 
 
 class Gateway:
@@ -167,6 +168,9 @@ class Gateway:
                 extra = {"members": dev.members}
                 if isinstance(payload.get("presence_src"), str):     # tinyml / none: nguồn nhận biết người của node
                     extra["presence_src"] = payload["presence_src"][:16]
+                if isinstance(payload.get("cam_source"), str) and node not in self.cameras:   # camera BLE của node
+                    extra["cam_source"] = payload["cam_source"][:16]
+                    dev.ble_cam = extra["cam_source"]
                 self._record(dev, values, extra)
             else:
                 self._record(dev, tasmota.normalize_state(payload))
@@ -420,7 +424,10 @@ class Gateway:
     def _camera_state(self, node: str) -> str | None:
         """None: phòng không cấu hình camera; phone / laptop / offline: nguồn đang dùng."""
         cam = self.cameras.get(node)
-        return None if cam is None else (cam.source or "offline")
+        if cam is None:                    # phòng nhận camera điện thoại qua BLE (Room2): node tự báo nguồn
+            dev = self.devices.get(node)
+            return dev.ble_cam if dev is not None else None
+        return cam.source or "offline"
 
     def status(self) -> dict:
         return {"coreiot_connected": self.core.connected.is_set(), "outbox_size": self.store.outbox_size()}

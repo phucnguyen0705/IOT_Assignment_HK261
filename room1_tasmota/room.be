@@ -6,6 +6,11 @@
    Khi có người: people = số khuôn mặt Gateway đếm được (smartroom/<topic>/count), tối thiểu 1.
    TinyML OFF: khi phòng vừa trống và đèn/quạt còn bật, mỗi phút mô hình OFF dự đoán phòng có tiếp tục trống không;
    đủ chắc chắn thì tắt ngay, không chờ hết auto_off_s (RuleChain trên CoreIOT vẫn tắt khi đủ auto_off_s).
+   Camera điện thoại qua BLE (Room2): app phone_cam_ble trên Android tự tính mức chuyển động + đếm người rồi phát
+   BLE advertising; firmware có BLE (env tasmota32s3-room-ble) thì mạch nhận thẳng, không cần Gateway gửi motion/count.
+   Dùng chung tệp này cho Room1 và Room2; số phòng lấy từ chữ số cuối của Topic (room2 -> 2).
+   Chân: Room1 đèn GPIO48 (Relay1), quạt = NeoPixel GPIO45; Room2 đèn GPIO45 (Relay1), quạt GPIO48 (Relay2) –
+   khi GPIO45 đã gán làm relay thì room.be tự bỏ NeoPixel.
 -#
 
 import string
@@ -14,6 +19,7 @@ import math
 import mqtt
 import webserver
 import global
+import gpio
 
 var CFG = {
   "pub_period_s": 10,       # chu kỳ gửi tele/<topic>/ROOM
@@ -22,8 +28,14 @@ var CFG = {
   "fallback_after_s": 60,   # mất MQTT quá thời gian này thì node tự tắt thiết bị khi phòng trống
   "tinyml": true,           # dùng mô hình trong tinyml_model.be nếu có (lệnh RoomML 0|1)
   "motion_timeout_s": 10,   # không nhận mẫu chuyển động quá thời gian này -> coi là phòng trống
-  "ml_min_vacant_s": 60     # TinyML OFF chỉ xét khi phòng đã trống ít nhất bấy nhiêu giây
+  "ml_min_vacant_s": 60,    # TinyML OFF chỉ xét khi phòng đã trống ít nhất bấy nhiêu giây
+  "ble_cam": true           # nhận camera điện thoại qua BLE nếu firmware có BLE (lệnh RoomBle)
 }
+
+# Gói BLE của app phone_cam_ble (Manufacturer Specific Data, company ID 0xFFFF), sau company ID:
+#   'S' 'R' | ver=1 | phòng | seq | motion×100 (uint16 LE) | số người | cờ (bit0 = camera chạy)
+var BLE_MAGIC = bytes("535201")
+var BLE_LEN = 12            # độ dài trường AD = 1 (type 0xFF) + 2 (company) + 9 (dữ liệu)
 
 # Suy luận MLP n-h-1 (ReLU, sigmoid) – giống hệt predict() trong gateway/tools/train_tinyml.py
 def tinyml_predict(m, x)
@@ -53,12 +65,14 @@ class Room
   var ml_enabled, mbuf, last_hi_ms, last_motion_ms, ml_p, ml_present, ml_off, ml_last_off
   var cam_count, cam_count_ms     # số khuôn mặt Gateway đếm được (smartroom/<topic>/count)
   var occ_min, cur_min_occ, min_start_ms, entries, prev_people
+  # Camera điện thoại qua BLE
+  var room_no, ble_ok, ble_buf, ble_cbp, ble_seq, ble_ms, ble_rssi, ble_motion, ble_pkts
 
   def init()
     self.people = 0
     self.vacant_s = 0
     self.auto_mode = true
-    self.auto_off_s = 600
+    self.auto_off_s = 30
     self.mqtt_down_s = 0
     self.last_pub_ms = 0
     self.dirty = true
@@ -82,10 +96,17 @@ class Room
     tasmota.add_cmd("RoomAutoOff", / cmd, idx, payload -> self.cmd_auto_off(payload))
     tasmota.add_cmd("RoomML", / cmd, idx, payload -> self.cmd_ml(payload))
     tasmota.add_cmd("RoomMotion", / cmd, idx, payload -> self.cmd_motion(payload))
+    tasmota.add_cmd("RoomBle", / cmd, idx, payload -> self.cmd_ble(payload))
     mqtt.subscribe("smartroom/" + self.topic + "/motion", / topic, idx, data -> self.on_motion(data))
     mqtt.subscribe("smartroom/" + self.topic + "/count", / topic, idx, data -> self.on_count(data))
     tasmota.add_driver(self)
     self.led_color = -1
+    for i : 0 .. 1        # Room2 dùng GPIO45 làm Relay1 (đèn): khi đó không điều khiển NeoPixel trên chân này
+      if CFG["rgb_pin"] >= 0 && gpio.pin_used(gpio.REL1, i) && gpio.pin(gpio.REL1, i) == CFG["rgb_pin"]
+        print(string.format("ROOM: GPIO%d là relay, bỏ LED NeoPixel", CFG["rgb_pin"]))
+        CFG["rgb_pin"] = -1
+      end
+    end
     if CFG["rgb_pin"] >= 0
       self.led = Leds(1, CFG["rgb_pin"])
       tasmota.add_rule("Power1#State", / -> self.show_led())     # đổi màu ngay khi relay đổi trạng thái
@@ -95,6 +116,7 @@ class Room
     if self.model_pres() != nil || self.model_off() != nil
       print("ROOM: TinyML " + str(global.TINYML_VERSION) + " đã nạp")
     end
+    self.ble_init()
   end
 
   def model_pres() return self.ml_enabled ? global.TINYML_PRES : nil end
@@ -181,6 +203,52 @@ class Room
       self.people = n
       self.dirty = true
     end
+  end
+
+  # ============================================================ camera điện thoại qua BLE
+  def ble_init()
+    var last = self.topic[size(self.topic) - 1]
+    self.room_no = string.find("0123456789", last) >= 0 ? int(last) : 0
+    self.ble_ok = false
+    self.ble_pkts = 0
+    if !CFG["ble_cam"] return end
+    try
+      import BLE
+      self.ble_buf = bytes(-80)                        # 9 byte đầu + tối đa 62 byte quảng bá
+      self.ble_cbp = tasmota.gen_cb(/ svc, manu -> self.on_ble(manu))
+      BLE.adv_cb(self.ble_cbp, self.ble_buf)
+      self.ble_ok = true
+      print(string.format("ROOM: chờ camera điện thoại qua BLE (phòng %d)", self.room_no))
+    except .. as e, m
+      print("ROOM: firmware không có BLE – camera nhận qua MQTT từ Gateway")
+    end
+  end
+
+  # manu: vị trí byte đầu company ID trong ble_buf (0 = gói không có Manufacturer Data)
+  def on_ble(manu)
+    var b = self.ble_buf
+    if manu < 11 || b[manu - 2] != BLE_LEN || b.get(manu, 2) != 0xFFFF return end
+    if b[manu + 2 .. manu + 4] != BLE_MAGIC || b[manu + 5] != self.room_no return end
+    var seq = b[manu + 6]
+    if seq == self.ble_seq return end                  # Android phát lại cùng gói ~10 lần/giây
+    self.ble_seq = seq
+    self.ble_pkts += 1
+    self.ble_ms = tasmota.millis()
+    self.ble_rssi = b[7] > 127 ? b[7] - 256 : b[7]
+    if (b[manu + 10] & 1) == 0 return end              # app đang chạy nhưng camera chưa mở
+    self.ble_motion = b.get(manu + 7, 2) / 100.0
+    self.on_motion(string.format("%.2f", self.ble_motion))
+    self.on_count(str(b[manu + 9]))
+    self.dirty = true
+  end
+
+  def ble_online()
+    return self.ble_ms != nil && tasmota.millis() - self.ble_ms <= CFG["motion_timeout_s"] * 1000
+  end
+
+  def cmd_ble(payload)
+    tasmota.resp_cmnd(json.dump({"RoomBle": self.ble_ok ? 1 : 0, "room": self.room_no, "online": self.ble_online() ? 1 : 0,
+      "packets": self.ble_pkts, "rssi": self.ble_rssi, "motion": self.ble_motion}))
   end
 
   # ============================================================ TinyML OFF
@@ -325,6 +393,13 @@ class Room
     }
     if active s["ml_presence"] = self.round2(self.ml_p) end
     if self.ml_off != nil s["ml_off"] = self.round2(self.ml_off) end
+    if self.ble_ms != nil                              # chỉ phòng dùng camera BLE mới gửi các trường cam_*
+      var on = self.ble_online()
+      s["cam_online"] = on ? 1 : 0
+      s["cam_source"] = on ? "phone_ble" : "offline"
+      s["ble_rssi"] = self.ble_rssi
+      if on && self.ble_motion != nil s["cam_motion"] = self.ble_motion end
+    end
     return s
   end
 
@@ -363,6 +438,10 @@ class Room
       webserver.content_send(string.format("<p style='text-align:center'>TinyML: nên tắt đèn %d%%</p>", int(s["ml_off"] * 100)))
     end
     if !s.contains("ml_presence") webserver.content_send("<p style='text-align:center'>Chưa có dữ liệu camera</p>") end
+    if s.contains("cam_source")
+      webserver.content_send(string.format("<p style='text-align:center'>Camera điện thoại (BLE): %s, RSSI %s dBm</p>",
+        s["cam_online"] ? "đang nhận" : "mất tín hiệu", str(s["ble_rssi"])))
+    end
     webserver.content_send("<p></p>")
     for item : [["light", "Đèn", s["light"]], ["fan", "Quạt", s["fan"]], ["auto", "Tự động", s["auto"]]]
       webserver.content_send(string.format("<form action='/room' method='get'><button name='%s' value='%d' style='background:%s'>%s: %s</button></form><p></p>",

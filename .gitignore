@@ -10,7 +10,11 @@ gateway/firmware/*.bin
 !gateway/models/face_detection_yunet_2023mar.onnx
 !gateway/models/object_detection_yolox_2022nov.onnx
 .agents/
-report/
+report/*
+# Tài liệu cho AI agent: được đưa lên git (không chứa mật khẩu/token)
+!report/agent.md
+!report/prompt.md
+!report/script.md
 # Chặn tệp có thể chứa Wi-Fi / MQTT / token
 **/config.h
 .env
@@ -19,3 +23,10 @@ report/
 *.key
 *secret*
 *credentials*
+
+# App Android (phone_cam_ble): thư mục build, cache Gradle, SDK path
+phone_cam_ble/.gradle/
+phone_cam_ble/build/
+phone_cam_ble/app/build/
+phone_cam_ble/local.properties
+*.apk

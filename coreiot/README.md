@@ -1,6 +1,7 @@
-# Cấu hình CoreIOT (bản 1 mạch: Room1)
+# Cấu hình CoreIOT
 
-Làm lần lượt từ bước 0 đến bước 7 trên https://app.coreiot.io. Chỉ có **2 thiết bị**:
+Làm lần lượt từ bước 0 đến bước 7 trên https://app.coreiot.io cho Room1, rồi mục **Bản 2 phòng** ở cuối cho Room2.
+Bản 1 phòng có **2 thiết bị**:
 
 | Thiết bị | Device profile | Ai tạo |
 |---|---|---|
@@ -35,6 +36,8 @@ Làm lần lượt từ bước 0 đến bước 7 trên https://app.coreiot.io.
 
 ```
 Input ─► Device Profile ─(Success)─► Message Type Switch ─(Post telemetry)─► Save Timeseries
+                                              │
+                                              └─(RPC Request to Device)─► RPC Call Request   ← bắt buộc cho nút trên dashboard
           │
           ├─► Script Filter rule_autooff_filter.js ─(True)─► Script rule_autooff_rpc.js ─► RPC Call Request
           └─► Script Filter rule_lighton_filter.js ─(True)─► Script rule_lighton_rpc.js ─► RPC Call Request
@@ -57,6 +60,7 @@ Hoạt động:
 | Room AI event | `ai_alert` (Numeric) = 1; loại sự kiện ở `ai_event` | Major |
 | Camera offline | `cam_online` = 0 | Warning |
 | Overcrowded | `people` > 40 | Warning |
+| More than one person | `people` > 1; clear khi `people` <= 1 | Warning |
 
 **Notification center → Rules → +**: trigger *Alarm* (3 alarm type trên), người nhận, kênh Web / Mobile app / Email.
 
@@ -99,11 +103,65 @@ Không dùng gói OTA: gửi RPC tới Room1 `upgradeFirmware {"url": "http://<I
 
 | Thiết bị | Telemetry |
 |---|---|
-| Room1 | `people`, `vacant_s`, `light`, `fan`, `auto`, `auto_off_s`, `presence_src`, `ml`, `ml_presence`, `ml_off`, `entered`, `anomaly_score`, `ai_alert`, `ai_event`, `cam_online`, `cam_motion`, `cam_source`, `wifi_rssi`, `members`, `rssi_max` |
+| Room1, Room2 | `people`, `vacant_s`, `light`, `fan`, `auto`, `auto_off_s`, `presence_src`, `ml`, `ml_presence`, `ml_off`, `entered`, `anomaly_score`, `ai_alert`, `ai_event`, `cam_online`, `cam_motion`, `cam_source`, `wifi_rssi`, `members`, `rssi_max`; Room2 thêm `ble_rssi` |
 | Smart_Room_Gateway | `devices_online`, `outbox_size`, `uptime_s` |
 
 | Thiết bị | RPC |
 |---|---|
-| Room1 | `setLight {"on"}`, `setFan {"on"}`, `setRelay {"ch","on"}`, `allOff`, `setAuto <bool>`, `getState`, `upgradeFirmware {"url","version"}` |
+| Room1, Room2 | `setLight {"on"}`, `setFan {"on"}`, `setRelay {"ch","on"}`, `allOff`, `setAuto <bool>`, `getState`, `upgradeFirmware {"url","version"}` |
 | Smart_Room_Gateway | `listDevices`, `syncAttributes` |
 
+
+## Bản 2 phòng: Room1 + Room2, chung một Gateway (rule chain liên phòng)
+
+Chỉ thêm **1 mạch ESP32-S3** cho Room2. Camera Room2 là **điện thoại Android** (app `phone_cam_ble`) gửi thẳng tới
+mạch qua **BLE**; mạch Room2 nối Wi-Fi tới **cùng Mosquitto/Gateway** với Room1. CoreIOT có 3 thiết bị:
+
+| Thiết bị | Profile | Ai tạo |
+|---|---|---|
+| `Smart_Room_Gateway` | `room-gateway` | Bạn (như bước 2) |
+| `Room1`, `Room2` | `room-node` | Gateway tự tạo khi mạch online |
+
+```
+Webcam ─► Gateway (PC) ─MQTT─► Room1 ─┐
+Điện thoại ─BLE─► Room2 ──────MQTT────┴─► Gateway ─► CoreIOT: Room1, Room2 ─► rule chain "Smart Room" ─► RPC phòng bất kỳ
+```
+
+### P1. Gateway
+`gateway/config.json`: `"devices": {"room1": "Room1", "room2": "Room2"}`. Mục `cameras` **chỉ** có `room1` (Room2 không
+qua Gateway). Không cần token thứ hai.
+
+### P2. Mạch Room2
+Làm theo [room2_tasmota/README.md](../room2_tasmota/README.md): firmware **`tasmota32s3-room-ble`**, đèn GPIO45
+(Relay1), quạt GPIO48 (Relay2), `Topic room2`, `SetOption115 1`, tải cùng 3 tệp Berry của Room1.
+Telemetry Room2 có thêm `cam_online`, `cam_motion`, `cam_source = phone_ble`, `ble_rssi` (do mạch tự gửi).
+
+### P3. Quan hệ giữa 2 phòng
+**Room1 → Relations → +**: hướng *From*, type `Pair`, tới thiết bị `Room2`.
+**Room2 → Relations → +**: *From*, type `Pair`, tới `Room1`.
+
+### P4. Nhánh liên phòng "Phòng tràn" trong rule chain Smart Room
+```
+Message Type Switch ─(Post telemetry)─► Script Filter rule_overflow_filter.js ─(True)─► Script rule_overflow_rpc.js
+    ─(Success)─► Change originator ─(Success)─► RPC Call Request
+```
+Node **Change originator**: Originator source = **Related entity**, Direction **From**, Relation type `Pair`,
+Entity type **Device**. Phòng nào có từ `OVERFLOW_PEOPLE` (mặc định 2) người khi đang tự động thì **đèn phòng kia bật**.
+
+Rule chain sau khi thêm có 4 nhánh, tất cả áp cho cả hai phòng (cùng profile `room-node`):
+
+| Nhánh | Script | Kích hoạt | Hành động |
+|---|---|---|---|
+| Tự tắt | `rule_autooff_*` | trống ≥ `auto_off_s` | `allOff` phòng đó |
+| Tự bật đèn | `rule_lighton_*` | `entered = 1` | `setLight` phòng đó |
+| Tự bật quạt | `rule_fanon_*` | `entered = 1` | `setFan` phòng đó |
+| Phòng tràn | `rule_overflow_*` | `people ≥ 2` | `setLight` **phòng kia** |
+
+### P5. Alarm cho camera điện thoại
+Alarm `Camera offline` (`cam_online = 0`) ở bước 4 dùng chung: Room2 báo `cam_online = 0` khi 10 s không nhận gói BLE.
+
+### P6. Dashboard 2 phòng
+Import `smart_room_dashboard_2rooms.json` (sinh lại: `python tools/make_dashboard.py --rooms Room1 Room2 -o coreiot/smart_room_dashboard_2rooms.json`).
+
+Demo: 2 người đứng trước **điện thoại** (Room2) → Room2 `people = 2` → rule chain bật **đèn Room1**; log Gateway có
+`RPC setLight` cho Room1.

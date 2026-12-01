@@ -60,7 +60,7 @@ function deviceCard(d) {
     ${d.camera ? `<img src="/api/camera/${node}?t=${Date.now()}" alt="camera ${node}"
         style="width:100%;border-radius:6px;margin-bottom:6px" onerror="this.style.display='none'">
       <div class="muted">Camera: ${d.camera === "offline" ? '<span class="bad">mất kết nối</span>'
-        : (d.camera === "phone" ? "điện thoại" : "webcam laptop")}${v.cam_people != null ? ` · thấy <b>${v.cam_people}</b> người` : ""} · chuyển động ${v.cam_motion ?? "–"}</div>` : ""}
+        : ({phone: "điện thoại", phone_ble: "điện thoại qua BLE (xử lý trên điện thoại)"}[d.camera] || "webcam laptop")}${v.ble_rssi != null ? ` · BLE ${v.ble_rssi} dBm` : ""}${v.cam_people != null ? ` · thấy <b>${v.cam_people}</b> người` : ""} · chuyển động ${v.cam_motion ?? "–"}</div>` : ""}
     <div class="muted">Cập nhật ${d.last_seen ? fmtTime(d.last_seen) : "–"} · chip ${v.chip_temp ?? "–"} °C
       ${d.ai_event ? ` · <span class="bad">AI: ${esc(d.ai_event)}</span>` : ""}</div>
   </section>`;

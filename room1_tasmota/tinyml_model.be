@@ -1,6 +1,6 @@
 # TinyML Room1 – sinh tự động bởi gateway/tools/train_tinyml.py, không sửa tay.
-# {"version": "20261129-s1", "params": {"presence": 65, "off": 65}, "source": {"presence": "simulate", "off": "simulate"}}
-TINYML_VERSION = "20261129-s1"
+# {"version": "20261130-s1", "params": {"presence": 65, "off": 65}, "source": {"presence": "simulate", "off": "simulate"}}
+TINYML_VERSION = "20261130-s1"
 # TINYML_PRES: MLP 6-8-1 (ReLU, sigmoid). Đặc trưng: m_last, mean_5, mean_15, max_15, frac_15, since_hi
 TINYML_PRES = {
   "threshold": 0.6,

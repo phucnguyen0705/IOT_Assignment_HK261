@@ -1,0 +1,26 @@
+# Room2 – ESP32-S3 thứ hai, firmware tasmota32s3-room-ble. Dán từng dòng vào Console (Serial Monitor 115200
+# hoặc web của mạch: Tools > Console). Hướng dẫn đầy đủ: room2_tasmota/README.md
+
+# 1) Wi-Fi 2,4 GHz, CÙNG mạng với PC chạy Gateway (chung Mosquitto với Room1)
+Backlog SSId1 <ten-wifi>; Password1 <mat-khau-wifi>
+
+# 2) Giờ Việt Nam (cần cho TinyML OFF)
+Backlog Timezone 7; NtpServer1 pool.ntp.org
+
+# 3) Chân của Room2: GPIO45 = Relay1 = ĐÈN, GPIO48 = Relay2 = QUẠT; không tự bật khi cấp điện.
+#    room.be thấy GPIO45 là relay nên tự bỏ NeoPixel (log "ROOM: GPIO45 là relay, bỏ LED NeoPixel").
+Backlog Module 0; GPIO45 224; GPIO48 225; PowerOnState 0
+
+# 4) MQTT tới Mosquitto trên PC (cùng PC/Gateway với Room1). Thay change-me bằng mật khẩu MQTT thật
+Backlog DeviceName Room2; Topic room2; MqttHost <IP-PC>; MqttPort 1883; MqttUser gateway; MqttPassword change-me; TelePeriod 60
+
+# 5) Bật BLE (MI32) để quét gói quảng bá của điện thoại (app phone_cam_ble). Mạch khởi động lại.
+SetOption115 1
+
+# 6) Tải room1_tasmota/tinyml_model.be, room1_tasmota/room.be, room1_tasmota/autoexec.be (dùng chung với Room1):
+#    Tools > Manage File System > Upload, hoặc từ PC: py -3.13 tools/upload_be.py ../room1_tasmota/room.be --node room2
+Restart 1
+
+# Kiểm tra: log có "ROOM: TinyML ... đã nạp" và "ROOM: chờ camera điện thoại qua BLE (phòng 2)".
+# Mở app trên điện thoại (Phòng số = 2, Bắt đầu) rồi gõ: RoomBle  -> "online":1, "packets" tăng dần.
+# Lệnh tuỳ biến: RoomAuto 0|1   RoomAutoOff <giây 30..7200>   RoomML 0|1   RoomMotion <số>   RoomBle

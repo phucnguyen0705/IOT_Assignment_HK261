@@ -1,4 +1,4 @@
-# Room 1 – Tasmota. Dán từng dòng vào Console (Serial Monitor hoặc web của mạch: Tools > Console).
+# Room1 – Tasmota. Dán từng dòng vào Console (Serial Monitor hoặc web của mạch: Tools > Console).
 # Hướng dẫn đầy đủ: room1_tasmota/README.md
 
 # 1) Wi-Fi 2,4 GHz (cùng mạng với PC chạy Gateway). Ghi lại IP của mạch trong log "HTP: Web server active ..."
@@ -14,6 +14,8 @@ Backlog Module 0; GPIO48 224; GPIO5 225; PowerOnState 0
 # 4) MQTT tới Mosquitto trên PC (IP lấy bằng ipconfig). Thay change-me bằng mật khẩu MQTT thật (đặt bằng mosquitto_passwd)
 Backlog DeviceName Room1; Topic room1; MqttHost <IP-PC>; MqttPort 1883; MqttUser gateway; MqttPassword change-me; TelePeriod 60
 
+
+# (Room2 dùng chân và firmware khác: xem room2_tasmota/setup_commands.txt)
 
 # 6) Tải tinyml_model.be, room.be, autoexec.be: Tools > Manage File System > Upload, rồi:
 Restart 1
