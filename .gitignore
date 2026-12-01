@@ -87,5 +87,3 @@ tasmota/include/local_ca_descriptor.h
 tasmota/user_config_secret*.h
 platformio_tasmota_user_env.ini
 
-# Tài liệu viết cho AI – không đưa lên git
-.doc_for_ai/
