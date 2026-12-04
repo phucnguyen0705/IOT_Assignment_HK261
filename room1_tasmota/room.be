@@ -9,8 +9,8 @@
    Camera điện thoại qua BLE (Room2): app phone_cam_ble trên Android tự tính mức chuyển động + đếm người rồi phát
    BLE advertising; firmware có BLE (env tasmota32s3-room-ble) thì mạch nhận thẳng, không cần Gateway gửi motion/count.
    Dùng chung tệp này cho Room1 và Room2; số phòng lấy từ chữ số cuối của Topic (room2 -> 2).
-   Chân: Room1 đèn GPIO48 (Relay1), quạt = NeoPixel GPIO45; Room2 đèn GPIO45 (Relay1), quạt GPIO48 (Relay2) –
-   khi GPIO45 đã gán làm relay thì room.be tự bỏ NeoPixel.
+   Chân (Room1 và Room2 giống nhau): đèn GPIO48 (Relay1), quạt = NeoPixel GPIO45 (Relay2 ảo GPIO5) –
+   nếu GPIO45 bị gán làm relay thì room.be tự bỏ NeoPixel.
 -#
 
 import string
@@ -28,6 +28,7 @@ var CFG = {
   "fallback_after_s": 60,   # mất MQTT quá thời gian này thì node tự tắt thiết bị khi phòng trống
   "tinyml": true,           # dùng mô hình trong tinyml_model.be nếu có (lệnh RoomML 0|1)
   "motion_timeout_s": 10,   # không nhận mẫu chuyển động quá thời gian này -> coi là phòng trống
+  "max_hold_s": 30,         # không có chuyển động mạnh (>= hi_motion) quá bấy nhiêu giây -> coi là trống, dù TinyML còn giữ
   "ml_min_vacant_s": 60,    # TinyML OFF chỉ xét khi phòng đã trống ít nhất bấy nhiêu giây
   "ble_cam": true           # nhận camera điện thoại qua BLE nếu firmware có BLE (lệnh RoomBle)
 }
@@ -101,7 +102,7 @@ class Room
     mqtt.subscribe("smartroom/" + self.topic + "/count", / topic, idx, data -> self.on_count(data))
     tasmota.add_driver(self)
     self.led_color = -1
-    for i : 0 .. 1        # Room2 dùng GPIO45 làm Relay1 (đèn): khi đó không điều khiển NeoPixel trên chân này
+    for i : 0 .. 1        # GPIO45 bị gán làm relay: khi đó không điều khiển NeoPixel trên chân này
       if CFG["rgb_pin"] >= 0 && gpio.pin_used(gpio.REL1, i) && gpio.pin(gpio.REL1, i) == CFG["rgb_pin"]
         print(string.format("ROOM: GPIO%d là relay, bỏ LED NeoPixel", CFG["rgb_pin"]))
         CFG["rgb_pin"] = -1
@@ -116,7 +117,9 @@ class Room
     if self.model_pres() != nil || self.model_off() != nil
       print("ROOM: TinyML " + str(global.TINYML_VERSION) + " đã nạp")
     end
-    self.ble_init()
+    self.ble_ok = false
+    self.ble_pkts = 0
+    tasmota.set_timer(8000, / -> self.ble_init())   # BLE (MI32) khởi động sau Berry: lúc boot import BLE chưa dùng được
   end
 
   def model_pres() return self.ml_enabled ? global.TINYML_PRES : nil end
@@ -157,6 +160,9 @@ class Room
     var was = self.ml_present
     if self.ml_p >= m["threshold"] self.ml_present = true
     elif self.ml_p < m["off"] self.ml_present = false
+    end
+    if self.ml_present && (self.last_hi_ms == nil || now - self.last_hi_ms > CFG["max_hold_s"] * 1000)
+      self.ml_present = false
     end
     if was != self.ml_present self.dirty = true end
     self.recount()
@@ -206,21 +212,31 @@ class Room
   end
 
   # ============================================================ camera điện thoại qua BLE
-  def ble_init()
+  def ble_init(tries)
+    if tries == nil tries = 0 end
     var last = self.topic[size(self.topic) - 1]
     self.room_no = string.find("0123456789", last) >= 0 ? int(last) : 0
     self.ble_ok = false
     self.ble_pkts = 0
     if !CFG["ble_cam"] return end
+    var has_ble = false
     try
       import BLE
+      has_ble = true
       self.ble_buf = bytes(-80)                        # 9 byte đầu + tối đa 62 byte quảng bá
-      self.ble_cbp = tasmota.gen_cb(/ svc, manu -> self.on_ble(manu))
+      if self.ble_cbp == nil self.ble_cbp = tasmota.gen_cb(/ svc, manu -> self.on_ble(manu)) end
       BLE.adv_cb(self.ble_cbp, self.ble_buf)
       self.ble_ok = true
       print(string.format("ROOM: chờ camera điện thoại qua BLE (phòng %d)", self.room_no))
     except .. as e, m
-      print("ROOM: firmware không có BLE – camera nhận qua MQTT từ Gateway")
+      if !has_ble
+        print("ROOM: firmware không có BLE – camera nhận qua MQTT từ Gateway")
+      elif tries < 12                                  # BLE (MI32) khởi động sau Berry vài giây: thử lại
+        print("ROOM: BLE chưa sẵn sàng (" + str(m) + "), thử lại sau 5 s")
+        tasmota.set_timer(5000, / -> self.ble_init(tries + 1))
+      else
+        print("ROOM: không bật được BLE: " + str(m))
+      end
     end
   end
 

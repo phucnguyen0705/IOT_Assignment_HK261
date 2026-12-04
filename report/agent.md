@@ -33,8 +33,7 @@ CoreIOT shared attributes (auto_off_s, auto_mode, fw_title, fw_url, fw_version) 
    - **GPIO48** = Relay1 = **đèn** (LED thường), cấu hình Tasmota `GPIO48 224`.
    - **GPIO45** = **NeoPixel = quạt**, do `room.be` điều khiển (`CFG["rgb_pin"] = 45`), **không** gán trong Module.
    - GPIO5 = Relay2 (quạt, relay ảo để có lệnh `Power2`).
-   Room2: **GPIO45** = Relay1 = **đèn** (`GPIO45 224`), **GPIO48** = Relay2 = **quạt** (`GPIO48 225`);
-   `room.be` tự bỏ NeoPixel khi GPIO45 là relay.
+   Room2: **giống Room1** (`GPIO48 224; GPIO5 225; GPIO45 0`).
 4. BLE chỉ dùng cho Room2 (điện thoại → mạch, BLE advertising, gói `SR 01`, company 0xFFFF). Không dùng ESP-NOW
    (Android không hỗ trợ). Room1 giữ firmware không BLE. Một Gateway duy nhất cho cả 2 phòng.
 5. Tiến trình chạy lâu (Gateway, build firmware, theo dõi MQTT) để người dùng chạy trong VS Code

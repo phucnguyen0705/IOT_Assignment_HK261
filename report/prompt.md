@@ -16,9 +16,9 @@ Tôi đang làm Bài tập lớn IoT (HCMUT, HK261): hệ thống Smart Room t�
 - CoreIOT (ThingsBoard): Gateway API, thiết bị Smart_Room_Gateway (Is gateway) + Room1 (profile room-node),
   RuleChain 3 nhánh (tự bật đèn, tự bật quạt, tự tắt khi trống quá auto_off_s), alarm + notification,
   dashboard, OTA qua shared attributes fw_title/fw_url/fw_version (đã chạy thành công).
-- Room2: ESP32-S3 thứ hai (Tasmota có BLE), đèn GPIO45 (Relay1), quạt GPIO48 (Relay2). Camera là điện thoại
+- Room2: ESP32-S3 thứ hai (Tasmota có BLE), đèn GPIO48 (Relay1), quạt NeoPixel GPIO45 như Room1. Camera là điện thoại
   OPPO A6 Android 16 chạy app phone_cam_ble: tính chuyển động + đếm khuôn mặt trên máy, phát BLE advertising;
-  mạch nhận bằng Berry BLE.adv_cb và chạy TinyML. Cùng một Gateway; rule chain có nhánh liên phòng (Pair).
+  mạch nhận bằng Berry BLE.adv_cb và chạy TinyML. Cùng một Gateway và cùng rule chain 3 nhánh.
 - Yếu tố công nghệ đăng ký: T03, T04, T05, T07, T08, T09, T10, T11, T12, T13, T14, T15; nâng cao N05, N06.
 Mã nguồn: https://github.com/phucnguyen0705/IOT_Assignment_HK261
 Quy tắc: không yêu cầu/không in mật khẩu, token; không đọc gateway/config.json; trả lời bằng tiếng Việt.

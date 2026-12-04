@@ -3,12 +3,12 @@
 Gửi một lệnh Backlog qua cổng USB (Serial, dùng cho mạch mới nạp hoặc mất Wi-Fi) hoặc qua MQTT (mạch đang online,
 ví dụ khi đổi Wi-Fi). Tài khoản MQTT lấy từ local_mqtt trong config.json (không in ra màn hình); IP PC tự dò.
 
-    python tools/setup_board.py --room room1 --port COM5 --ssid MyWifi --wifi-pass ****
+    python tools/setup_board.py --room room1 --port auto --ssid MyWifi --wifi-pass ****
     python tools/setup_board.py --room room2 --port mqtt --ssid WifiMoi --wifi-pass ****   # mạch đang online
 
 Chân theo phòng (đã chốt):
-    room1: đèn GPIO48 (Relay1), quạt = NeoPixel GPIO45 do room.be điều khiển, Relay2 ảo GPIO5
-    room2: đèn GPIO45 (Relay1), quạt GPIO48 (Relay2), bật BLE (SetOption115 1) cho camera điện thoại
+    room1, room2: đèn GPIO48 (Relay1), quạt = NeoPixel GPIO45 do room.be điều khiển, Relay2 ảo GPIO5
+    room2 thêm: bật BLE (SetOption115 1) cho camera điện thoại
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import time
 
 GPIO = {
     "room1": "Module 0; GPIO48 224; GPIO5 225; GPIO45 0",
-    "room2": "Module 0; GPIO45 224; GPIO48 225",
+    "room2": "Module 0; GPIO48 224; GPIO5 225; GPIO45 0",
 }
 EXTRA = {"room2": "SetOption115 1"}            # BLE cho camera điện thoại (firmware tasmota32s3-room-ble)
 
@@ -107,7 +107,7 @@ def via_mqtt(room: str, lc: dict, backlog: str) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Cấu hình Wi-Fi, MQTT, GPIO cho mạch Tasmota Room1/Room2")
     ap.add_argument("--room", choices=sorted(GPIO), required=True)
-    ap.add_argument("--port", required=True, help="Cổng COM (ví dụ COM5) hoặc 'mqtt' nếu mạch đang online")
+    ap.add_argument("--port", required=True, help="Cổng COM (ví dụ COM5), 'auto' (dò theo MAC trong config.json) hoặc 'mqtt' nếu mạch đang online")
     ap.add_argument("--ssid", default="", help="Tên Wi-Fi 2,4 GHz (bỏ trống: giữ Wi-Fi hiện tại)")
     ap.add_argument("--wifi-pass", default="")
     ap.add_argument("--mqtt-host", default="", help="IP PC chạy Mosquitto (mặc định: tự dò)")
@@ -127,7 +127,16 @@ def main() -> int:
     if a.port.lower() == "mqtt":
         via_mqtt(a.room, lc, backlog)
     else:
-        via_serial(a.port, backlog, a.wait)
+        port = a.port
+        if port.lower() == "auto":
+            import subprocess
+            r = subprocess.run([sys.executable, str(__import__("pathlib").Path(__file__).with_name("find_port.py")), a.room],
+                               capture_output=True, text=True)
+            if r.returncode:
+                sys.exit(r.stderr.strip())
+            port = r.stdout.strip()
+            print(f"{a.room}: dùng cổng {port}")
+        via_serial(port, backlog, a.wait)
     return 0
 
 

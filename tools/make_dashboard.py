@@ -1,4 +1,4 @@
-"""Sinh coreiot/smart_room_dashboard.json (định dạng dashboard ThingsBoard/CoreIOT).
+"""Sinh coreiot/smart_room_dashboard_2rooms.json (định dạng dashboard ThingsBoard/CoreIOT).
 
 Cấu hình widget lấy từ defaultConfig của widget hệ thống ThingsBoard (tools/tb_widget_types), chỉ thay
 datasource, thiết bị đích và nội dung. Thiết bị được chọn qua entity alias theo tên.
@@ -151,9 +151,9 @@ def build(rooms, device_type):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--rooms", nargs="+", default=["Room1"])
+    ap.add_argument("--rooms", nargs="+", default=["Room1", "Room2"])
     ap.add_argument("--device-type", default="room-node")
-    ap.add_argument("-o", "--out", default=os.path.join(HERE, "..", "coreiot", "smart_room_dashboard.json"))
+    ap.add_argument("-o", "--out", default=os.path.join(HERE, "..", "coreiot", "smart_room_dashboard_2rooms.json"))
     a = ap.parse_args()
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump(build(a.rooms, a.device_type), f, ensure_ascii=False, indent=2)

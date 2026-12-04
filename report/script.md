@@ -15,7 +15,7 @@ Trạng thái: ✅ đã chạy trên hệ thống thật · ⚠️ có mã ngu�
 | M2 | Mô hình TinyML | `room1_tasmota/tinyml_model.be` | ESP32-S3 (cả 2) | Trọng số 2 mô hình MLP 6-8-1 (65 tham số mỗi mô hình), do M7 sinh ra | T04 |
 | M3 | Khởi động | `room1_tasmota/autoexec.be` | ESP32-S3 (cả 2) | Nạp `tinyml_model.be` (nếu có) rồi đến `room.be` | – |
 | M4 | Firmware Tasmota | `room1_tasmota/platformio_override.ini`, `user_config_override.h` | PC (PlatformIO) | Env `tasmota32s3-room` (Room1, không BLE) và `tasmota32s3-room-ble` (Room2, `-DROOM_BLE` → `USE_MI_ESP32`) | T03, T14 |
-| M5 | Cấu hình Room2 | `room2_tasmota/` | ESP32-S3 Room2 | Lệnh Console: đèn GPIO45 (Relay1), quạt GPIO48 (Relay2), `Topic room2`, `SetOption115 1` (bật BLE) | T03 |
+| M5 | Cấu hình Room2 | `room2_tasmota/` | ESP32-S3 Room2 | Lệnh Console: đèn GPIO48 (Relay1), quạt NeoPixel GPIO45 như Room1, `Topic room2`, `SetOption115 1` (bật BLE) | T03 |
 | M6 | App camera điện thoại | `phone_cam_ble/` | OPPO A6, Android 16 | CameraX lấy ảnh 2 s/lần. `MotionMeter`: ảnh xám 64×48, trung bình độ lệch giữa 2 ảnh. ML Kit đếm khuôn mặt (max 3 mẫu). `BleBeacon`: phát gói Manufacturer Data 0xFFFF gồm `SR 01, phòng, seq, motion×100, người, cờ` | T03, N05 |
 | M7 | Huấn luyện TinyML | `gateway/tools/train_tinyml.py` | PC | Lấy dữ liệu mô phỏng hoặc CSV thật → huấn luyện MLP → xuất Berry, JSON, TFLite int8, báo cáo | T05 |
 | M8 | IoT Gateway | `gateway/room_gw/gateway.py`, `tasmota.py` | PC | MQTT local ↔ CoreIOT, phân phối RPC (`setLight`, `setFan`, `setRelay`, `allOff`, `setAuto`, `getState`, `upgradeFirmware`), tính `entered`, outbox SQLite, chuyển tiếp các trường `cam_*` của Room2 | T08 |
@@ -24,8 +24,8 @@ Trạng thái: ✅ đã chạy trên hệ thống thật · ⚠️ có mã ngu�
 | M11 | AI Gateway | `gateway/room_gw/ai.py`, `tools/train_model.py` | PC | Luật AFTER_HOURS, ENERGY_WASTE, OVERCROWDED, UNTRACKED_PRESENCE + Isolation Forest, áp dụng cho từng phòng | T09 |
 | M12 | Web UI + sự kiện | `gateway/room_gw/web.py`, `templates/` | PC :8080 | Trạng thái 2 phòng, nút điều khiển, biểu đồ, `/events` (sự kiện AI kèm ảnh, CSV), `/firmware/*.bin` | T10, N06, T14 |
 | M13 | OTA | `gateway/room_gw/ota.py` | PC | Shared attributes `fw_title`/`fw_url`/`fw_version` → `OtaUrl` + `Upgrade 1`, báo `fw_state` | T14 |
-| M14 | RuleChain | `coreiot/rule_*.js` | CoreIOT | 4 nhánh: tự tắt, tự bật đèn, tự bật quạt, phòng tràn (liên phòng qua quan hệ `Pair`) | T12 |
-| M15 | Dashboard, alarm | `coreiot/*.json`, `tools/make_dashboard.py` | CoreIOT | Dashboard 1 phòng và 2 phòng, alarm `ai_alert`, `cam_online`, `people` | T11, T13 |
+| M14 | RuleChain | `coreiot/rule_*.js` | CoreIOT | 3 nhánh: tự tắt, tự bật đèn, tự bật quạt | T12 |
+| M15 | Dashboard, alarm | `coreiot/*.json`, `tools/make_dashboard.py` | CoreIOT | Dashboard 2 phòng; alarm `ROOM_AI_EVENT`, `ROOM_OVERFLOW`, `CAMERA_2_OFFLINE`, `ROOM_OFFLINE` | T11, T13 |
 
 ---
 
@@ -52,14 +52,13 @@ Trạng thái: ✅ đã chạy trên hệ thống thật · ⚠️ có mã ngu�
 | # | Task | Module | Mô tả | Kết quả đạt được | TT |
 |---|---|---|---|---|---|
 | 12 | Chọn giao thức điện thoại → mạch | – | So sánh ESP-NOW và BLE | Chọn **BLE advertising**: Android không gửi được ESP-NOW; BLE không cần ghép đôi, nhiều mạch nghe được cùng lúc | ✅ |
-| 13 | App camera Android | M6 | CameraX + `MotionMeter` + ML Kit + `BleBeacon` (AdvertisingSet, legacy, ~100 ms) | Đã build bằng dòng lệnh (JDK 17 + Android SDK, task F1) và cài lên OPPO A6 qua adb (task F2). Cần chạy cùng mạch Room2 | ✅ cài / ⚠️ chạy cùng mạch |
-| 14 | Firmware Room2 có BLE | M4 | Env `tasmota32s3-room-ble`, `USE_MI_ESP32` | Có cấu hình build. Build bằng task E1, nạp lần đầu bằng task E2 (esptool), OTA bằng task E3 (chọn room2) | ⚠️ |
+| 13 | App camera Android | M6 | CameraX + `MotionMeter` + ML Kit + `BleBeacon` (AdvertisingSet, legacy, ~100 ms) | Đã build bằng dòng lệnh với JDK 17 + Android SDK bằng F1, cài lên OPPO A6 qua adb bằng F2. Cần chạy cùng mạch Room2 | ✅ cài / ⚠️ chạy cùng mạch |
+| 14 | Firmware Room2 có BLE | M4 | Env `tasmota32s3-room-ble`, `USE_MI_ESP32` | Có cấu hình build. Build bằng E1, nạp lần đầu qua USB bằng E2 (esptool) | ⚠️ |
 | 15 | Nhận BLE trong Berry | M1 | `BLE.adv_cb`: lọc company 0xFFFF, magic `SR 01`, số phòng, bỏ gói trùng `seq`, đưa vào `on_motion`/`on_count` | Room2 chạy cùng TinyML với Room1 mà không cần huấn luyện lại (công thức chuyển động giống nhau) | ⚠️ |
-| 16 | Chân GPIO Room2 | M1, M5 | Đèn GPIO45 (Relay1), quạt GPIO48 (Relay2) | `room.be` tự bỏ NeoPixel khi GPIO45 là relay, nên dùng chung một tệp cho 2 mạch | ⚠️ |
-| 17 | Telemetry camera Room2 | M1, M8 | Mạch gửi `cam_online`, `cam_motion`, `cam_source = phone_ble`, `ble_rssi`; Gateway chuyển tiếp | Alarm Camera offline và Web UI dùng chung cho Room2 | ⚠️ |
+| 16 | Chân GPIO Room2 | M1, M5 | Đèn GPIO48 (Relay1), quạt NeoPixel GPIO45, giống Room1 | Dùng chung `room.be` và lệnh cấu hình chân với Room1 | ⚠️ |
+| 17 | Telemetry camera Room2 | M1, M8 | Mạch gửi `cam_online`, `cam_motion`, `cam_source = phone_ble`, `ble_rssi`; Gateway chuyển tiếp | Alarm `CAMERA_2_OFFLINE` (chỉ Room2) và Web UI | ⚠️ |
 | 18 | Một Gateway cho 2 phòng | M8, M9 | `devices: {room1, room2}`, `cameras` chỉ có room1 | Không cần laptop thứ hai, không cần token thứ hai | ⚠️ |
-| 19 | Rule chain liên phòng | M14 | `rule_overflow_*` + Change originator (`Pair`) | Phòng có ≥ 2 người thì bật đèn phòng kia | ⚠️ |
-| 20 | Dashboard 2 phòng | M15 | `smart_room_dashboard_2rooms.json` | Đã sinh tệp, còn phải import | ⚠️ |
+| 19 | Dashboard 2 phòng | M15 | `smart_room_dashboard_2rooms.json` | Đã sinh tệp, còn phải import | ⚠️ |
 | 21 | Tài liệu | – | README chính, Room1, Room2, CoreIOT, app; tự đánh giá; kịch bản demo | Đã cập nhật | ✅ |
 | 22 | Quay minh chứng Room2 | – | Đoạn 14–18 trong `KichBan_Demo.md` | – | ⏳ |
 
@@ -77,7 +76,7 @@ Trạng thái: ✅ đã chạy trên hệ thống thật · ⚠️ có mã ngu�
 ### 3.2. Phần cứng
 5. Room1: đèn **GPIO48** (Relay1, `GPIO48 224`), quạt = **NeoPixel GPIO45** do `room.be` điều khiển (không gán trong
    Module), Relay2 ảo GPIO5.
-6. Room2: đèn **GPIO45** (Relay1, `GPIO45 224`), quạt **GPIO48** (Relay2, `GPIO48 225`).
+6. Room2: giống Room1 (`GPIO48 224; GPIO5 225; GPIO45 0`).
 7. Room1 dùng firmware không BLE (`tasmota32s3-room`), Room2 dùng `tasmota32s3-room-ble` và `SetOption115 1`.
    Không nạp nhầm firmware giữa 2 mạch (kể cả qua OTA).
 8. Wi-Fi 2,4 GHz, cùng mạng với PC chạy Mosquitto/Gateway.

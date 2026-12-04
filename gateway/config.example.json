@@ -1,6 +1,7 @@
 {
   "local_mqtt": {"host": "127.0.0.1", "port": 1883, "username": "gateway", "password": "change-me"},
   "coreiot": {"host": "app.coreiot.io", "port": 1883, "access_token": "GATEWAY_ACCESS_TOKEN"},
+  "boards": {"room1": "MAC-ROOM1 (xem: py -3.13 tools/find_port.py)", "room2": "MAC-ROOM2"},
   "devices": {"room1": "Room1", "room2": "Room2"},
   "device_type": "room-node",
   "rpc_timeout_s": 3,

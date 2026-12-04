@@ -54,11 +54,6 @@ class TasmotaOta:
         with self._lock:
             return self._installed.get(node)
 
-    def pending(self, node: str) -> dict | None:
-        with self._lock:
-            p = self._pending.get(node)
-            return dict(p) if p else None
-
     # ------------------------------------------------------------ bắt đầu
     def start(self, node: str, name: str, url, version, title=None) -> tuple[bool, str]:
         """Bắt đầu cập nhật; trả (đã bắt đầu?, lý do)."""

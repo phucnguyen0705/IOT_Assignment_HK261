@@ -9,6 +9,7 @@ import json
 import os
 import queue
 import sys
+import time
 
 import paho.mqtt.client as mqtt
 
@@ -38,6 +39,7 @@ def main() -> int:
     c.connect(lc["host"], int(lc.get("port", 1883)))
     c.subscribe(f"stat/{a.node}/RESULT")
     c.loop_start()
+    time.sleep(1)                  # chờ SUBSCRIBE xong rồi mới gửi lệnh, tránh mất phản hồi đầu tiên
 
     def br(code: str) -> str:
         while not replies.empty():

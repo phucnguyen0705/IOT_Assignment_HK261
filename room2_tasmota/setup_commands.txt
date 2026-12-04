@@ -7,9 +7,9 @@ Backlog SSId1 <ten-wifi>; Password1 <mat-khau-wifi>
 # 2) Giờ Việt Nam (cần cho TinyML OFF)
 Backlog Timezone 7; NtpServer1 pool.ntp.org
 
-# 3) Chân của Room2: GPIO45 = Relay1 = ĐÈN, GPIO48 = Relay2 = QUẠT; không tự bật khi cấp điện.
-#    room.be thấy GPIO45 là relay nên tự bỏ NeoPixel (log "ROOM: GPIO45 là relay, bỏ LED NeoPixel").
-Backlog Module 0; GPIO45 224; GPIO48 225; PowerOnState 0
+# 3) Chân giống Room1: GPIO48 = Relay1 = ĐÈN (LED thường), Relay2 ảo GPIO5 = QUẠT, hiển thị bằng NeoPixel GPIO45
+#    do room.be điều khiển (KHÔNG gán GPIO45 trong Module); không tự bật khi cấp điện.
+Backlog Module 0; GPIO48 224; GPIO5 225; GPIO45 0; PowerOnState 0
 
 # 4) MQTT tới Mosquitto trên PC (cùng PC/Gateway với Room1). Thay change-me bằng mật khẩu MQTT thật
 Backlog DeviceName Room2; Topic room2; MqttHost <IP-PC>; MqttPort 1883; MqttUser gateway; MqttPassword change-me; TelePeriod 60

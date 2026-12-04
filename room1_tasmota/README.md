@@ -1,14 +1,11 @@
 # Room1 – Tasmota + Berry + TinyML (ESP32-S3 YoloUNO)
 
 > Các tệp Berry ở đây **dùng chung cho Room1 và Room2**. Room2 (ESP32-S3 thứ hai, camera điện thoại qua BLE,
-> đèn GPIO45, quạt GPIO48, firmware `tasmota32s3-room-ble`): xem [room2_tasmota/README.md](../room2_tasmota/README.md).
-
-Room1 là mạch YoloUNO chạy **Tasmota tự build (tasmota32s3 + Berry)**. Phần logic nằm trong các tệp Berry tải lên bộ nhớ của mạch,
-nên đổi chức năng **không cần build lại firmware**.
-
+> cùng chân đèn/quạt, firmware `tasmota32s3-room-ble`): xem [room2_tasmota/README.md](../room2_tasmota/README.md).
+\
 | Tệp | Tải lên mạch? | Vai trò |
 |---|---|---|
-| `room.be` | có | Chương trình chính (chung Room1/Room2): đèn/quạt (Relay1/Relay2), LED NeoPixel (tự bỏ khi GPIO45 là relay), camera BLE (Room2), nhận biết người (TinyML + camera), TinyML tắt sớm, trang `/room`, gửi `tele/room1/ROOM`, dự phòng khi mất MQTT |
+| `room.be` | có | Chương trình chính (chung Room1/Room2): đèn/quạt (Relay1/Relay2), LED NeoPixel, camera BLE (Room2), nhận biết người (TinyML + camera), TinyML tắt sớm, trang `/room`, gửi `tele/room1/ROOM`, dự phòng khi mất MQTT |
 | `autoexec.be` | có | Tasmota tự chạy khi khởi động: nạp `tinyml_model.be` (nếu có) rồi `room.be` |
 | `tinyml_model.be` | có | Trọng số 2 mô hình TinyML (sinh bởi `gateway/tools/train_tinyml.py`, không sửa tay) |
 | `user_config_override.h` | không – chép vào mã nguồn Tasmota | Tên thiết bị / phiên bản firmware khi build |
@@ -39,7 +36,7 @@ Chỉ làm một lần, hoặc khi cần bản firmware mới để thử OTA.
 Lỗi `Permission denied ... tasmota.ino.cpp`: đóng tab tệp đó, xoá `tasmota\tasmota.ino.cpp`, tắt tiến trình build
 cũ trong Task Manager, thêm thư mục Tasmota vào danh sách loại trừ của Windows Security, build lại.
 
-## 2. Cấu hình lần đầu (Serial Monitor hoặc Tools → Console trên web của mạch)
+## 2. Cấu hình lần đầu
 **Cách nhanh (khuyên dùng):** VS Code → Run Task **B1. Cấu hình mạch: Wi-Fi, MQTT, GPIO** → chọn `room1` → nhập cổng
 COM (Device Manager → Ports), tên và mật khẩu Wi-Fi. Script `gateway/tools/setup_board.py` gửi một lệnh Backlog
 qua USB gồm Wi-Fi, giờ, GPIO, Topic, MQTT (IP PC tự dò; user/mật khẩu lấy từ `gateway/config.json`), rồi in IP
@@ -136,16 +133,3 @@ Nhanh: task **E1** rồi **E3** (chọn `room1`). Để có minh chứng T14 qua
    (`http://<IP-PC>:8080/firmware/tasmota32s3-room.bin`), cuối cùng `fw_version` (ví dụ `1.0.2`).
 4. Theo dõi telemetry `fw_state`: DOWNLOADING → UPDATING → VERIFYING → **UPDATED**.
 
-Các tệp Berry nằm trên hệ thống tệp của mạch nên **giữ nguyên** sau OTA.
-
-## 9. Sự cố thường gặp
-| Hiện tượng | Cách sửa |
-|---|---|
-| Serial Monitor trống | Bấm RST hoặc gõ `Status 0`; đóng cửa sổ khác đang giữ cổng COM |
-| `MQT: Connect failed ... rc -2` | Sai `MqttHost`, Mosquitto chưa chạy/chưa nghe `0.0.0.0:1883`, tường lửa, khác mạng Wi-Fi |
-| `rc 5` | Sai `MqttUser` / `MqttPassword` |
-| Đổi Wi-Fi | `Backlog SSId1 ...; Password1 ...` rồi `MqttHost <IP PC mới>` |
-| LED không sáng | `GPIO45 0; Restart 1`; kiểm tra `br CFG["rgb_pin"]` = 45 |
-| Không có dòng `ROOM: TinyML ... đã nạp` | Chưa tải `tinyml_model.be` hoặc `autoexec.be` cũ – tải lại cả hai |
-| `presence_src` vẫn `none` | Gateway chưa đặt `"send_motion": true` hoặc camera không chạy (`cam_online` = 0) |
-| Đèn tự bật mỗi lần cấp điện | `PowerOnState 0` |

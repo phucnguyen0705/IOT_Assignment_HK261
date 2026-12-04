@@ -13,10 +13,6 @@
 Webcam laptop ──► Gateway PC ──MQTT motion/count──► ESP32-S3 Room1
 ```
 
-## Vì sao BLE mà không phải ESP-NOW
-ESP-NOW là khung Wi-Fi riêng của Espressif (vendor action frame). Android **không có API** gửi khung loại này
-(cần root và driver Wi-Fi riêng), nên điện thoại không thể nói ESP-NOW. BLE advertising thì Android hỗ trợ sẵn
-(`BluetoothLeAdvertiser`), ESP32-S3 quét được, không cần ghép đôi, nhiều mạch nghe cùng lúc được.
 
 ## Định dạng gói
 Manufacturer Specific Data, company ID `0xFFFF` (dành cho thử nghiệm), 9 byte:
@@ -31,10 +27,16 @@ Mạch chỉ nhận gói đúng `SR 01`, đúng số phòng (chữ số cuối T
 ## Build và cài – trong VS Code, không cần Android Studio (đã chạy thành công)
 
 ### Cài công cụ (một lần)
+Nhanh nhất: tải *Command line tools only* (Windows) ở https://developer.android.com/studio, giải nén thành
+`C:\Android\cmdline-tools\latest\bin\...`, rồi Run Task **F0. App điện thoại: cài công cụ**. Task cài JDK 17,
+scrcpy (chiếu màn hình) bằng winget, đặt `ANDROID_HOME` và tải platform-tools, android-36, build-tools 36.
+Gõ `y` khi hỏi license. Làm tay thì theo bảng dưới.
+
 | Công cụ | Cách cài | Ghi chú |
 |---|---|---|
 | JDK 17 | `winget install Microsoft.OpenJDK.17` | Gradle 8.11 **không** chạy với Java 26 (lỗi `What went wrong: 26`); task F1 tự chọn JDK 17 |
 | Android SDK | Tải *Command line tools only* (Windows) ở https://developer.android.com/studio, giải nén thành `C:\Android\cmdline-tools\latest\bin\...`, rồi chạy lệnh bên dưới | Gõ `y` khi hỏi license |
+| scrcpy | `winget install Genymobile.scrcpy` | Chỉ cần khi quay video, dùng với F5 |
 | Gradle | **Không cần cài**: dự án đã có `gradlew.bat` (Gradle 8.11.1) | – |
 
 ```powershell
@@ -52,12 +54,9 @@ C:\Android\cmdline-tools\latest\bin\sdkmanager.bat "platform-tools" "platforms;a
    - `unauthorized`: mở khoá điện thoại, bấm Cho phép (chọn chế độ USB *Truyền tệp* nếu không thấy hộp thoại).
    - Không dùng cáp: chép `app-debug.apk` sang điện thoại rồi bấm vào tệp để cài.
 4. Cài xong có thể **tắt Tùy chọn nhà phát triển**; app vẫn chạy. Bật lại khi cần cài bản mới qua cáp.
-5. App tự tắt hoặc báo lỗi: chạy Run Task **F3** (log), mở lại app, gửi đoạn log có `FATAL`.
-
-Dùng Android Studio (không bắt buộc): **File → Open** thư mục `phone_cam_ble`, rồi **Run ▶**.
-
-Cảnh báo `Unable to strip … libface_detector_v2_jni.so` khi build là bình thường. Cảnh báo compileSdk 36 đã được tắt
-bằng `android.suppressUnsupportedCompileSdk=36` trong `gradle.properties`.
+5. Run Task **F4. App điện thoại: cấp quyền + mở app**: cấp sẵn quyền Camera và Thiết bị lân cận (phát BLE)
+   rồi mở app, không phải bấm Cho phép trên điện thoại.
+6. App tự tắt hoặc báo lỗi: chạy Run Task **F3** (log), mở lại app, gửi đoạn log có `FATAL`.
 
 ## Dùng
 1. Bật **Bluetooth** trên điện thoại (không cần ghép đôi với mạch).

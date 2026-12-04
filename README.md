@@ -1,15 +1,11 @@
 # Smart Room – tự bật, tắt đèn quạt theo người trong phòng
-
-Bài tập lớn IoT (HCMUT). Hai phòng, mỗi phòng một mạch **ESP32-S3** chạy Tasmota điều khiển đèn, quạt; **một IoT
+ai phòng, mỗi phòng một mạch **ESP32-S3** chạy Tasmota điều khiển đèn, quạt; **một IoT
 Gateway** trên PC (Python) nối cả hai mạch với **CoreIOT**. Room1 dùng webcam laptop (qua Gateway), Room2 dùng
 **camera điện thoại Android gửi thẳng tới mạch qua BLE**. **TinyML chạy ngay trên mạch** quyết định *có người /
-không có người* và *có nên tắt đèn ngay không*. Có dashboard, RuleChain (kể cả luật liên phòng), cảnh báo, OTA và
+không có người* và *có nên tắt đèn ngay không*. Có dashboard, RuleChain, cảnh báo, OTA và
 trung tâm sự kiện.
 
-Tài liệu tổng hợp: [report/MoTa_DeTai.md](report/MoTa_DeTai.md) (mô tả đề tài, mục đích từng chức năng, kết quả),
-[report/script.md](report/script.md) (task, module, rules), [report/TuDanhGia.md](report/TuDanhGia.md) (tự đánh giá).
 
-![Web UI Gateway](docs/gateway_ui.png)
 
 ## Mục lục
 1. [Kiến trúc](#1-kiến-trúc)
@@ -31,7 +27,7 @@ flowchart LR
   R1[Room1 – YoloUNO + Tasmota<br>room.be + TinyML<br>đèn GPIO48 · quạt NeoPixel GPIO45] -- MQTT local<br>tele/room1/ROOM --> GW
   GW -- smartroom/room1/motion, count --> R1
   P[Điện thoại Android<br>app phone_cam_ble<br>chuyển động + đếm người] -- BLE advertising 2 s --> R2
-  R2[Room2 – ESP32-S3 + Tasmota BLE<br>room.be + TinyML<br>đèn GPIO45 · quạt GPIO48] -- MQTT local<br>tele/room2/ROOM --> GW
+  R2[Room2 – ESP32-S3 + Tasmota BLE<br>room.be + TinyML<br>đèn GPIO48 · quạt NeoPixel GPIO45] -- MQTT local<br>tele/room2/ROOM --> GW
   GW[IoT Gateway – PC<br>Mosquitto · Python · SQLite<br>AI · Web UI :8080 · /events] -- Gateway MQTT API --> C[(CoreIOT<br>Dashboard · RuleChain<br>Alarm · OTA)]
   C -- RPC setLight / setFan / allOff<br>cho Room1 hoặc Room2 --> GW
 ```
@@ -41,7 +37,6 @@ Luồng chính:
    Room2: app trên điện thoại tự tính `cam_motion` (cùng công thức) và đếm khuôn mặt, phát qua BLE; mạch Room2 nhận thẳng.
 2. Mỗi mạch chạy mô hình TinyML **PRESENCE** trên ESP32-S3 → `people`, gửi `tele/roomN/ROOM`.
 3. Gateway chuyển lên CoreIOT; RuleChain bật đèn khi phòng vừa có người, tắt khi trống đủ `auto_off_s`.
-   Luật liên phòng: phòng nào có ≥ 2 người thì bật đèn phòng kia (quan hệ `Pair`).
 4. Khi phòng vừa trống, mỗi phút mạch chạy mô hình TinyML **OFF**: nếu đủ chắc chắn phòng còn trống thì tắt
    đèn/quạt ngay, không chờ hết `auto_off_s`.
 5. AI trên Gateway phát hiện bất thường (lãng phí điện, ngoài giờ, quá tải, Isolation Forest), ghi sự kiện kèm ảnh.
@@ -51,10 +46,10 @@ Luồng chính:
 | Thư mục | Nội dung |
 |---|---|
 | `room1_tasmota/` | Firmware Room1 + các tệp Berry **dùng chung 2 phòng** (`room.be`, `autoexec.be`, `tinyml_model.be`), cấu hình build Tasmota. **[room1_tasmota/README.md](room1_tasmota/README.md)** |
-| `room2_tasmota/` | Room2: lệnh cấu hình (đèn GPIO45, quạt GPIO48, BLE), firmware `tasmota32s3-room-ble`. **[room2_tasmota/README.md](room2_tasmota/README.md)** |
+| `room2_tasmota/` | Room2: lệnh cấu hình (đèn GPIO48, quạt NeoPixel GPIO45 như Room1, BLE), firmware `tasmota32s3-room-ble`. **[room2_tasmota/README.md](room2_tasmota/README.md)** |
 | `phone_cam_ble/` | App Android (Kotlin, CameraX, ML Kit): camera Room2, gửi qua BLE. **[phone_cam_ble/README.md](phone_cam_ble/README.md)** |
 | `gateway/` | IoT Gateway (Python): `room_gw/` mã chính, `tools/` công cụ (huấn luyện TinyML, AI, giả lập) |
-| `coreiot/` | Hướng dẫn CoreIOT, script RuleChain (4 nhánh, gồm liên phòng), dashboard 1 và 2 phòng ([coreiot/README.md](coreiot/README.md)) |
+| `coreiot/` | Hướng dẫn CoreIOT, script RuleChain (3 nhánh), 4 alarm + notification, dashboard 2 phòng ([coreiot/README.md](coreiot/README.md)) |
 | `report/` | Tự đánh giá, kịch bản demo, mô tả đề tài, script task/module/rules |
 | `docs/` | Mô hình TinyML (`tinyml_model.json`, `*.tflite`), báo cáo đánh giá, ảnh, hướng dẫn camera |
 
@@ -84,20 +79,17 @@ Mạch: có mẫu chuyển động trong 10 s gần nhất và có mô hình →
 | T09 | AI trên Gateway: AFTER_HOURS, ENERGY_WASTE, OVERCROWDED, UNTRACKED_PRESENCE, ANOMALY (Isolation Forest) | 1,0 |
 | T10 | Web UI local trên Gateway (cổng 8080) | 1,0 |
 | T11 | Dashboard CoreIOT | 1,0 |
-| T12 | RuleChain: tự bật đèn/quạt khi có người, tự tắt khi trống quá `auto_off_s`, luật liên phòng (Room1 ↔ Room2) | 1,0 |
+| T12 | RuleChain: tự bật đèn/quạt khi có người, tự tắt khi trống quá `auto_off_s`, áp cho cả 2 phòng | 1,0 |
 | T13 | Alarm + notification | 0,5 |
-| T14 | OTA Room1/Room2 qua Gateway (shared attribute `fw_url`, `fw_version`) | 2,0 |
+| T14 | OTA Room1 qua Gateway (shared attribute `fw_url`, `fw_version`) | 2,0 |
 | T15 | Gateway CoreIOT đồng bộ 2 thiết bị con, attributes, RPC | 2,0 |
 | N06 | Trung tâm sự kiện `/events`: ghi sự kiện AI kèm ảnh, lọc, biểu đồ, cảnh báo trực tiếp, CSV | +1 nâng cao |
 
 | N05 | App mobile `phone_cam_ble` (xử lý ảnh trên điện thoại, gửi BLE) | đăng ký thêm |
 
-Tổng đăng ký công nghệ 14 → tính tối đa 8. Không dùng ESP-NOW (T06): Android không gửi được ESP-NOW.
+Tổng đăng ký công nghệ 14 → tính tối đa 8.
 
 ## 5. Cài đặt và chạy
-
-Thứ tự: **Mosquitto → Gateway → Room1 → Room2 + điện thoại → CoreIOT**. Lệnh dưới đây cho Windows (PowerShell); Linux ở cuối 5.2.
-
 ### 5.1. Mosquitto (broker MQTT trên PC)
 1. Cài Mosquitto 2.x từ mosquitto.org.
 2. PowerShell **Run as administrator**:
@@ -144,10 +136,11 @@ Build, nạp, cấu hình Wi-Fi / MQTT / LED và tải `room.be`, `autoexec.be`,
 **[room1_tasmota/README.md](room1_tasmota/README.md)**.
 
 ### 5.4. Room2 (ESP32-S3 + điện thoại)
-1. Run Task (chọn `room2`): **E1** → **E2** → **B1** (đèn GPIO45, quạt GPIO48, `SetOption115 1`). Thêm `"room2": "Room2"`
+1. Run Task (chọn `room2`): **E1** → **E2** → **B1** (đèn GPIO48, quạt NeoPixel GPIO45, `SetOption115 1`). Thêm `"room2": "Room2"`
    vào `devices` trong `config.json`, chạy lại **A2**, rồi **B2**. Chi tiết: **[room2_tasmota/README.md](room2_tasmota/README.md)**.
-2. App điện thoại: **F1** (build APK) → **F2** (cài qua USB) → mở app, *Phòng số* = 2, **Bắt đầu**.
-   Chi tiết, cài JDK 17 và Android SDK: **[phone_cam_ble/README.md](phone_cam_ble/README.md)**.
+2. App điện thoại: **F0** (cài công cụ, một lần) → **F1** (build APK) → **F2** (cài qua USB) → **F4** (cấp quyền,
+   mở app) → trong app *Phòng số* = 2, **Bắt đầu**. Quay video: **F5** chiếu màn hình điện thoại lên PC.
+   Chi tiết: **[phone_cam_ble/README.md](phone_cam_ble/README.md)**.
 3. Kiểm tra: Gateway log `Room2 online`; task **C3**, kết quả ở **C1** (room2): `"online":1`, `packets` tăng.
 
 ### 5.5. Run Task trong VS Code (`.vscode/tasks.json`)
@@ -159,15 +152,15 @@ Ctrl+Shift+P → *Tasks: Run Task*. Task có "(chọn phòng)" sẽ hỏi `room1
 | B. Mạch | **B1** cấu hình Wi-Fi, MQTT, GPIO (USB hoặc `mqtt`) · **B2** nạp 3 tệp Berry · **B3** nạp lại `room.be` | Sau khi nạp firmware; đổi Wi-Fi; sửa code Berry |
 | C. Kiểm tra | **C1** xem MQTT · **C2** thử TinyML (`RoomML`, `RoomMotion 15`) · **C3** Room2: `RoomBle` | Theo dõi, quay minh chứng |
 | D. TinyML | **D1** huấn luyện, xuất mô hình · **D2** nạp `tinyml_model.be` | Huấn luyện lại; sau D1 chạy D2 cho cả 2 phòng |
-| E. Firmware | **E1** build + chép vào Gateway · **E2** nạp lần đầu qua USB (esptool) · **E3** OTA qua Gateway | Room1 → `tasmota32s3-room`, Room2 → `tasmota32s3-room-ble` (task tự chọn) |
-| F. Điện thoại | **F1** build APK · **F2** cài qua USB (adb) · **F3** xem log lỗi app | Lần đầu, hoặc khi sửa app |
+| E. Firmware | **E1** build + chép vào Gateway · **E2** nạp lần đầu qua USB (esptool) · **E3** OTA Room1 qua Gateway | Room1 → `tasmota32s3-room`, Room2 → `tasmota32s3-room-ble`, tự chọn theo phòng |
+| F. Điện thoại | **F0** cài JDK 17, Android SDK, scrcpy · **F1** build APK · **F2** cài qua USB (adb) · **F3** xem log lỗi app · **F4** cấp quyền + mở app · **F5** chiếu màn hình lên PC (scrcpy) | F0 một lần; F1, F2 khi sửa app; F4, F5 mỗi lần demo |
 
-Thứ tự lần đầu: A0 → A1 → A2 · (mỗi mạch) E1 → E2 → B1 → B2 → C1 · (điện thoại) F1 → F2 → C3.
+Thứ tự lần đầu: A0 → A1 → A2 · (mỗi mạch) E1 → E2 → B1 → B2 → C1 · (điện thoại) F0 → F1 → F2 → F4 → C3.
 
 ### 5.6. CoreIOT
 [coreiot/README.md](coreiot/README.md): thiết bị `Smart_Room_Gateway` (Is gateway), profile `room-node`, rule chain
-(có node **Device Profile**), alarm, notification, dashboard, OTA. Bản 2 phòng: quan hệ `Pair`, nhánh "Phòng tràn",
-dashboard `smart_room_dashboard_2rooms.json` (mục *Bản 2 phòng* trong README CoreIOT).
+(có node **Device Profile**, 3 nhánh), 4 alarm + notification, dashboard 2 phòng
+`smart_room_dashboard_2rooms.json`, OTA. Room1 và Room2 dùng chung một Gateway và một token.
 
 ## 6. TinyML: dữ liệu, huấn luyện, xuất mô hình
 
@@ -194,8 +187,6 @@ dashboard `smart_room_dashboard_2rooms.json` (mục *Bản 2 phòng* trong READM
 | Luôn chờ 5 phút (tốt nhất trong các mức cố định) | 924 |
 | **TinyML OFF** | **909** |
 
-Mô hình OFF chỉ hơn mức chờ cố định tốt nhất một chút trên dữ liệu mô phỏng; giá trị chính là tự thích nghi theo giờ
-và thói quen thay vì phải chọn tay `auto_off_s`. Cần dữ liệu thật để đánh giá lại.
 
 ### 6.3. Huấn luyện lại và xuất
 ```powershell
@@ -242,14 +233,12 @@ Tuỳ chọn khác: `"presence": true` (cách B), `motion_threshold` (mặc đ�
 Gateway gửi `cam_online`, `cam_motion`, `cam_source` lên CoreIOT; ảnh lúc có sự kiện AI hiện ở `/events`.
 Không có camera: `py tools\fake_phone_cam.py` giả lập.
 
-## 8. Giả lập (không cần mạch, camera)
+## 8. Giả lập 
 ```powershell
 cd gateway
 py -3.13 tools\fake_room.py           # giả lập Room1 gửi telemetry qua MQTT
 py -3.13 tools\fake_phone_cam.py      # giả lập camera điện thoại (HTTP, cho Room1)
 ```
-Room2 không có điện thoại: Console mạch `RoomMotion 15` (giả một mẫu chuyển động). Thử gói BLE bằng app nRF Connect
-(Advertiser, Manufacturer data company `0xFFFF`, dữ liệu `53 52 01 02 <seq> <motion×100, 2 byte LE> <số người> 01`).
 
 ## 9. Xử lý sự cố thường gặp
 | Hiện tượng | Nguyên nhân / cách sửa |
@@ -265,7 +254,7 @@ Room2 không có điện thoại: Console mạch `RoomMotion 15` (giả một m�
 
 ## 10. Chịu lỗi và lưu ý
 - Gateway: callback bọc try/except, tự kết nối lại 1–15 s, outbox SQLite gửi bù, mỗi relay xử lý lệnh lần lượt.
-- Room2: 10 s không nhận gói BLE → `cam_online = 0` (alarm Camera offline), coi phòng trống.
+- Room2: 10 s không nhận gói BLE → `cam_online = 0` (sau 30 s: alarm `CAMERA_2_OFFLINE`), coi phòng trống.
 - Room1/Room2: mất MQTT ≥ 60 s thì tự tắt khi trống đủ `auto_off_s`; mất camera 10 s thì coi phòng trống; không có
   `tinyml_model.be` thì chạy như bản cũ.
 - Không đưa `config.json`, `config.h`, token, mật khẩu Wi-Fi lên GitHub (`.gitignore` đã loại).
