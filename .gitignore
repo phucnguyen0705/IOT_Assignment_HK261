@@ -70,14 +70,11 @@ tasmota-qemu
 /sdkconfig.defaults
 /CMakeLists.txt
 
-## Smart Room (BTL IoT) ######
-# Tệp chính của các tệp *_sample.* không đưa lên git (chỉ giữ bản _sample)
 tasmota/user_config_override.h
 platformio_override.ini
 platformio_tasmota_cenv.ini
 tasmota/include/local_ca_data.h
 tasmota/include/local_ca_descriptor.h
-# Chặn tệp có thể chứa Wi-Fi / MQTT / token
 .env
 .env.*
 *.pem
@@ -86,22 +83,11 @@ tasmota/include/local_ca_descriptor.h
 *credentials*
 tasmota/user_config_secret*.h
 platformio_tasmota_user_env.ini
-
-
-# Knowledge graph + cấu hình riêng của các công cụ AI (graphify, Gemini, Copilot)
 graphify-out/
 .agent/
 .agents/
 .gemini/
 GEMINI.md
 .github/copilot-instructions.md
-
-# Cấu hình riêng của các công cụ AI (Claude, Gemini, Copilot) và knowledge graph
-.agents/
-.agent/
-.gemini/
-GEMINI.md
-.github/copilot-instructions.md
-graphify-out/
 .claude/
 CLAUDE.md
