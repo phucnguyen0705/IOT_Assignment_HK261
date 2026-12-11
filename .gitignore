@@ -1,0 +1,41 @@
+__pycache__/
+.ruff_cache/
+.pio/
+.vscode/*
+!.vscode/tasks.json
+*.csv
+gateway/config.json
+gateway/data/
+gateway/models/*
+gateway/firmware/*.bin
+!gateway/models/face_detection_yunet_2023mar.onnx
+!gateway/models/object_detection_yolox_2022nov.onnx
+.agents/
+report/
+# Tài liệu cho AI agent: được đưa lên git (không chứa mật khẩu/token)
+# Chặn tệp có thể chứa Wi-Fi / MQTT / token
+**/config.h
+.env
+.env.*
+*.pem
+*.key
+*secret*
+*credentials*
+
+# App Android (phone_cam_ble): thư mục build, cache Gradle, SDK path
+phone_cam_ble/.gradle/
+phone_cam_ble/build/
+phone_cam_ble/app/build/
+phone_cam_ble/local.properties
+*.apk
+
+# Knowledge graph + cấu hình riêng của các công cụ AI (graphify, Gemini, Copilot)
+graphify-out/
+.agent/
+.gemini/
+GEMINI.md
+.github/copilot-instructions.md
+# Báo cáo Word nộp riêng (có thông tin cá nhân), không đưa lên git
+*.docx
+~$*
+setup_commands.txt

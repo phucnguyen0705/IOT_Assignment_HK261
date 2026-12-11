@@ -1,0 +1,331 @@
+{
+  // Terminal → Run Task... (hoặc Ctrl+Shift+P → "Tasks: Run Task") rồi chọn task. Số task = thứ tự làm.
+  // Task có "(chọn phòng)" sẽ hỏi room1 / room2.
+  // Lần đầu: 0.1 (=1.1→1.3) · (mỗi mạch) 0.2 (=2.1→2.5) · 3.1 → 3.2 · 4.1 ·
+  //          (điện thoại, Room2) 5.1 → 0.5 (=5.2→5.4) → 5.5.
+  // Mỗi lần làm việc: 1.2 → 0.3 (=3.1→3.2 + 4.1 room1, room2) → 5.4.
+  "version": "2.0.0",
+  "inputs": [
+    {"id": "room", "type": "pickString", "description": "Mạch nào?", "options": ["room1", "room2"], "default": "room2"},
+    {"id": "port", "type": "promptString", "description": "Cổng COM: auto = tự dò theo MAC trong gateway/config.json (boards); hoặc COMx; hoặc mqtt nếu mạch đang online", "default": "auto"},
+    {"id": "comPort", "type": "promptString", "description": "Cổng COM: auto = tự dò theo MAC trong gateway/config.json (boards); hoặc COMx", "default": "auto"},
+    {"id": "ssid", "type": "promptString", "description": "Tên Wi-Fi 2,4 GHz (để trống = giữ Wi-Fi hiện tại)", "default": "ACLAB"},
+    {"id": "wifiPass", "type": "promptString", "description": "Mật khẩu Wi-Fi", "password": true}
+  ],
+  "tasks": [
+    // ============================================================ 0. Cụm task theo nhóm (chạy nối tiếp; phòng / cổng / Wi-Fi chỉ hỏi một lần; một bước lỗi thì dừng)
+    {
+      "label": "0.1 CỤM 1: PC – 1.1 → 1.2 → 1.3",
+      "detail": "Cài thư viện Python, nối Wi-Fi + kiểm tra Mosquitto, liệt kê cổng COM + MAC (đối chiếu \"boards\" trong config.json)",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "1.1 Cài thư viện Python cho Gateway và công cụ – một lần",
+        "1.2 Mosquitto: nối Wi-Fi + kiểm tra (hỏi tên, mật khẩu Wi-Fi)",
+        "1.3 Liệt kê cổng COM của các mạch (kèm MAC, phòng)"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "0.2 CỤM 2: Mạch – 2.1 → 2.2 → 2.3 → 2.4 → chờ → 2.5 (chọn phòng)",
+      "detail": "Build, nạp firmware, kiểm tra, cấu hình Wi-Fi/MQTT/GPIO, nạp Berry. Đóng Serial Monitor trước. Cần Mosquitto chạy (1.2)",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "2.1 Build firmware Tasmota + chép vào Gateway (chọn phòng)",
+        "2.2 Nạp Tasmota vào mạch qua USB – esptool (chọn phòng)",
+        "2.3 Kiểm tra mạch đã chạy Tasmota chưa – qua USB (chọn phòng)",
+        "2.4 Cấu hình mạch: Wi-Fi, MQTT, GPIO (chọn phòng)",
+        "0.9 Chờ mạch khởi động lại và vào MQTT (25 s)",
+        "2.5 Nạp tệp Berry vào mạch: tinyml_model.be, room.be, autoexec.be (chọn phòng)"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "0.3 CỤM 3: Gateway – 3.1 → 3.2 (+ 4.1 room1, room2)",
+      "detail": "Chạy Gateway; khi log báo 'Đã kết nối broker local' thì mở Web UI và mở 2 cửa sổ xem MQTT của room1, room2. Gateway và 4.1 tiếp tục chạy. Cần Mosquitto (1.2)",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "3.1 Chạy Gateway (localhost:8080) – lưu dữ liệu, gửi CoreIOT",
+        "3.2 Mở Web UI Gateway",
+        "0.8 Xem MQTT cả room1 và room2"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "0.8 Xem MQTT cả room1 và room2",
+      "detail": "Bước phụ của cụm 0.3: mở song song hai cửa sổ 4.1 cho room1 và room2",
+      "dependsOrder": "parallel",
+      "dependsOn": ["4.1a Xem MQTT room1", "4.1b Xem MQTT room2"],
+      "problemMatcher": []
+    },
+    {
+      "label": "0.5 CỤM 5: App điện thoại – 5.2 → 5.3 → 5.4",
+      "detail": "Build APK, cài qua USB, cấp quyền và mở app (5.1 cài công cụ chạy riêng một lần)",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "5.2 App điện thoại: build APK",
+        "5.3 App điện thoại: cài qua USB (adb)",
+        "5.4 App điện thoại: cấp quyền + mở app (adb)"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "0.6 CỤM 6: TinyML – 6.2 → 6.3 (chọn phòng)",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "6.2 TinyML: huấn luyện + xuất mô hình",
+        "6.3 TinyML: nạp tinyml_model.be vào mạch (chọn phòng)"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "0.9 Chờ mạch khởi động lại và vào MQTT (25 s)",
+      "detail": "Bước phụ của cụm 0.2",
+      "type": "shell",
+      "command": "Write-Host 'Chờ mạch khởi động lại và kết nối MQTT...'; Start-Sleep 25",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+
+    // ============================================================ 1. PC: thư viện, Mosquitto, cổng COM
+    {
+      "label": "1.1 Cài thư viện Python cho Gateway và công cụ – một lần",
+      "detail": "paho-mqtt, flask, numpy, scikit-learn, pillow, pyserial, esptool (2.2), opencv-python (webcam Room1)",
+      "type": "shell",
+      "command": "py -3.13 -m pip install -r requirements.txt esptool opencv-python",
+      "options": {"cwd": "${workspaceFolder}/gateway"},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "1.2 Mosquitto: nối Wi-Fi + kiểm tra (hỏi tên, mật khẩu Wi-Fi)",
+      "detail": "Nối PC vào Wi-Fi (để trống tên = giữ mạng hiện tại), khởi động lại Mosquitto, kiểm tra 0.0.0.0:1883, tường lửa 1883/8080, in IP PC và mạch đang online. Đổi IP PC thì chạy lại 2.4 cho từng mạch",
+      "type": "shell",
+      "command": "& '${workspaceFolder}\\gateway\\tools\\check_mosquitto.ps1' -Ssid '${input:ssid}' -WifiPass '${input:wifiPass}'",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "1.3 Liệt kê cổng COM của các mạch (kèm MAC, phòng)",
+      "detail": "Biết cổng COM nào là Room1 / Room2 trước khi chạy 2.2. MAC từng phòng khai ở \"boards\" trong gateway/config.json",
+      "type": "shell",
+      "command": "py -3.13 tools/find_port.py",
+      "options": {"cwd": "${workspaceFolder}/gateway", "env": {"PYTHONUTF8": "1"}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+
+    // ============================================================ 2. Mạch (làm cho từng phòng): firmware → kiểm tra → cấu hình → Berry
+    {
+      "label": "2.1 Build firmware Tasmota + chép vào Gateway (chọn phòng)",
+      "detail": "room1 → tasmota32s3-room (không BLE); room2 → tasmota32s3-room-ble. Lần đầu 10–20 phút. Build lỗi: tự xoá cache, build lại một lần; vẫn lỗi thì in nguyên nhân hay gặp, còn bản build cũ thì 2.2 vẫn nạp được",
+      "type": "shell",
+      "command": "& '${workspaceFolder}\\gateway\\tools\\build_fw.ps1' -Room ${input:room}",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"]}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "2.2 Nạp Tasmota vào mạch qua USB – esptool (chọn phòng)",
+      "detail": "Ghi .factory.bin (xoá firmware cũ). Chưa có .factory.bin: chạy 2.1. Lỗi ở 921600 baud: tự thử lại 115200. Vẫn không vào được: giữ BOOT, bấm RST, thả BOOT rồi chạy lại. Cổng auto: tự chọn đúng mạch theo MAC. Đóng Serial Monitor trước. Xong rút cáp cắm lại, chạy 2.3",
+      "type": "shell",
+      "command": "$e = @{room1='tasmota32s3-room'; room2='tasmota32s3-room-ble'}['${input:room}']; $bin = 'build_output\\firmware\\' + $e + '.factory.bin'; if (-not (Test-Path $bin)) { Write-Host ('Chưa có ' + $bin + ' – chạy task 2.1 (build) trước'); exit 1 }; $f = Get-Item $bin; Write-Host ('Firmware: ' + $f.Name + ' (' + $f.LastWriteTime + ')'); $port = '${input:comPort}'; if ($port -eq 'auto') { $port = py -3.13 '${workspaceFolder}/gateway/tools/find_port.py' ${input:room}; if ($LASTEXITCODE -ne 0) { exit 1 } }; Write-Host ('${input:room} -> ' + $port); py -3.13 -m esptool --chip esp32s3 --port $port --baud 921600 write-flash 0x0 $bin; if ($LASTEXITCODE -ne 0) { Write-Host ''; Write-Host 'Lỗi ở 921600 baud, thử lại 115200 (chậm hơn)...'; py -3.13 -m esptool --chip esp32s3 --port $port --baud 115200 write-flash 0x0 $bin }; if ($LASTEXITCODE -ne 0) { Write-Host ''; Write-Host 'NẠP THẤT BẠI: đóng Serial Monitor; giữ BOOT, bấm RST, thả BOOT rồi chạy lại 2.2; thử cáp USB khác (cáp truyền dữ liệu)'; exit 1 }; Write-Host ''; Write-Host 'Nạp xong: rút cáp cắm lại (hoặc bấm RST), rồi chạy 2.3'",
+      "options": {"cwd": "${workspaceFolder}/../tasmota", "shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "2.3 Kiểm tra mạch đã chạy Tasmota chưa – qua USB (chọn phòng)",
+      "detail": "Khởi động lại mạch, đọc log, gửi Status 0. Đúng: in Version, IP, MqttHost. Chỉ thấy log bootloader (ESP-ROM ... entry 0x...) = chưa có Tasmota → chạy lại 2.2",
+      "type": "shell",
+      "command": "py -3.13 tools/check_board.py ${input:room} ${input:comPort}",
+      "options": {"cwd": "${workspaceFolder}/gateway", "env": {"PYTHONUTF8": "1"}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "2.4 Cấu hình mạch: Wi-Fi, MQTT, GPIO (chọn phòng)",
+      "detail": "Một lệnh Backlog: Wi-Fi, giờ, GPIO (đèn GPIO48, quạt NeoPixel GPIO45), Topic, MQTT (IP PC tự dò, tài khoản từ config.json), room2 thêm SetOption115 1 (BLE). Cổng COM cho mạch mới; gõ 'mqtt' để đổi Wi-Fi khi mạch đang online. Đóng Serial Monitor trước",
+      "type": "shell",
+      "command": "py -3.13 tools/setup_board.py --room ${input:room} --port ${input:port} --ssid '${input:ssid}' --wifi-pass '${input:wifiPass}'",
+      "options": {"cwd": "${workspaceFolder}/gateway", "env": {"PYTHONUTF8": "1"}, "shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "2.5 Nạp tệp Berry vào mạch: tinyml_model.be, room.be, autoexec.be (chọn phòng)",
+      "detail": "Qua MQTT: cần Mosquitto chạy (1.2) và mạch online (sau 2.4). Cả 2 phòng dùng chung 3 tệp trong room1_tasmota/. Xong tự Restart",
+      "type": "shell",
+      "command": "foreach ($f in 'tinyml_model.be','room.be') { py -3.13 tools/upload_be.py ../room1_tasmota/$f --node ${input:room}; if (-not $?) { exit 1 } }; py -3.13 tools/upload_be.py ../room1_tasmota/autoexec.be --node ${input:room} --restart",
+      "options": {"cwd": "${workspaceFolder}/gateway", "env": {"PYTHONUTF8": "1"}, "shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+
+    // ============================================================ 3. Gateway
+    {
+      "label": "3.1 Chạy Gateway (localhost:8080) – lưu dữ liệu, gửi CoreIOT",
+      "detail": "Phục vụ cả Room1 và Room2. Log đúng: Đã kết nối broker local, Room1 online, Room2 online, Đã kết nối CoreIOT. Dữ liệu lưu ở gateway/data/gateway.db",
+      "type": "shell",
+      "command": "py -3.13 -m room_gw --config config.json",
+      "options": {"cwd": "${workspaceFolder}/gateway", "env": {"PYTHONUTF8": "1"}},
+      "isBackground": true,
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": {
+        "owner": "room_gw",
+        "pattern": {"regexp": "^__khong_khop__$"},
+        "background": {"activeBegins": true, "beginsPattern": "^.", "endsPattern": "Đã kết nối broker local"}
+      }
+    },
+    {
+      "label": "3.2 Mở Web UI Gateway",
+      "type": "shell",
+      "command": "start http://localhost:8080",
+      "problemMatcher": []
+    },
+
+    // ============================================================ 4. Theo dõi, kiểm tra
+    {
+      "label": "4.1 Xem MQTT của mạch (chọn phòng)",
+      "detail": "tele/<phòng>/ROOM mỗi 10 s, phản hồi lệnh (stat), dữ liệu camera Gateway gửi xuống (smartroom/room1)",
+      "type": "shell",
+      "command": "$m = (Get-Content '${workspaceFolder}\\gateway\\config.json' -Raw | ConvertFrom-Json).local_mqtt; & 'C:\\Program Files\\mosquitto\\mosquitto_sub.exe' -h 127.0.0.1 -u $m.username -P $m.password -t 'tele/${input:room}/#' -t 'stat/${input:room}/#' -t 'smartroom/${input:room}/#' -v",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "isBackground": true,
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "4.1a Xem MQTT room1",
+      "detail": "Như 4.1, cố định room1 (dùng trong cụm 0.3)",
+      "type": "shell",
+      "command": "$m = (Get-Content '${workspaceFolder}\\gateway\\config.json' -Raw | ConvertFrom-Json).local_mqtt; & 'C:\\Program Files\\mosquitto\\mosquitto_sub.exe' -h 127.0.0.1 -u $m.username -P $m.password -t 'tele/room1/#' -t 'stat/room1/#' -t 'smartroom/room1/#' -v",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "isBackground": true,
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "4.1b Xem MQTT room2",
+      "detail": "Như 4.1, cố định room2 (dùng trong cụm 0.3)",
+      "type": "shell",
+      "command": "$m = (Get-Content '${workspaceFolder}\\gateway\\config.json' -Raw | ConvertFrom-Json).local_mqtt; & 'C:\\Program Files\\mosquitto\\mosquitto_sub.exe' -h 127.0.0.1 -u $m.username -P $m.password -t 'tele/room2/#' -t 'stat/room2/#' -t 'smartroom/room2/#' -v",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "isBackground": true,
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "4.2 Kiểm tra TinyML trên mạch: RoomML, RoomMotion 15 (chọn phòng)",
+      "detail": "Xem phản hồi ở task 4.1",
+      "type": "shell",
+      "command": "$m = (Get-Content '${workspaceFolder}\\gateway\\config.json' -Raw | ConvertFrom-Json).local_mqtt; $p='C:\\Program Files\\mosquitto\\mosquitto_pub.exe'; & $p -h 127.0.0.1 -u $m.username -P $m.password -t cmnd/${input:room}/RoomML -n; Start-Sleep 1; & $p -h 127.0.0.1 -u $m.username -P $m.password -t cmnd/${input:room}/RoomMotion -m 15; 'Đã gửi RoomML và RoomMotion 15 – xem kết quả ở task 4.1'",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "problemMatcher": []
+    },
+
+    // ============================================================ 5. App điện thoại (camera Room2, cần Room2 đã xong bước 2)
+    {
+      "label": "5.1 App điện thoại: cài công cụ (JDK 17, Android SDK, scrcpy) – một lần",
+      "detail": "Cần tải trước Command line tools (Windows) và giải nén thành C:\\Android\\cmdline-tools\\latest. Gõ y khi hỏi license",
+      "type": "shell",
+      "command": "winget install --silent --id Microsoft.OpenJDK.17; winget install --silent --id Genymobile.scrcpy; $sdk = 'C:\\Android\\cmdline-tools\\latest\\bin\\sdkmanager.bat'; if (-not (Test-Path $sdk)) { 'Chưa có Android command line tools: tải ở https://developer.android.com/studio rồi giải nén thành C:\\Android\\cmdline-tools\\latest'; exit 1 }; $jdk = Get-ChildItem 'C:\\Program Files\\Microsoft\\jdk-17*' | Select-Object -First 1; $env:JAVA_HOME = $jdk.FullName; setx ANDROID_HOME C:\\Android | Out-Null; & $sdk 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "5.2 App điện thoại: build APK",
+      "detail": "Dùng JDK 17 (Microsoft) và Android SDK ở C:\\Android. Kết quả: phone_cam_ble\\app\\build\\outputs\\apk\\debug\\app-debug.apk",
+      "type": "shell",
+      "command": "$jdk = Get-ChildItem 'C:\\Program Files\\Microsoft\\jdk-17*' | Select-Object -First 1; if (-not $jdk) { 'Chưa có JDK 17: winget install Microsoft.OpenJDK.17'; exit 1 }; $env:JAVA_HOME = $jdk.FullName; $env:ANDROID_HOME = 'C:\\Android'; .\\gradlew.bat assembleDebug; if ($?) { Get-Item app\\build\\outputs\\apk\\debug\\app-debug.apk | Format-Table Name,Length,LastWriteTime }",
+      "options": {"cwd": "${workspaceFolder}/phone_cam_ble", "shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "5.3 App điện thoại: cài qua USB (adb)",
+      "detail": "Điện thoại bật Gỡ lỗi USB, cắm cáp, bấm Cho phép. Phải thấy 'device' rồi 'Success'",
+      "type": "shell",
+      "command": "$adb = 'C:\\Android\\platform-tools\\adb.exe'; & $adb devices; & $adb install -r app\\build\\outputs\\apk\\debug\\app-debug.apk",
+      "options": {"cwd": "${workspaceFolder}/phone_cam_ble", "shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "5.4 App điện thoại: cấp quyền + mở app (adb)",
+      "detail": "Cấp sẵn quyền Camera, Bluetooth (phát) rồi mở app. Trong app: Phòng số = 2, bấm Bắt đầu",
+      "type": "shell",
+      "command": "$adb = 'C:\\Android\\platform-tools\\adb.exe'; $pkg = 'vn.hcmut.smartroom.phonecam'; foreach ($perm in 'CAMERA','BLUETOOTH_ADVERTISE') { & $adb shell pm grant $pkg android.permission.$perm }; & $adb shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 | Out-Null; 'Đã mở app ' + $pkg",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "5.5 Room2: kiểm tra camera điện thoại qua BLE (RoomBle)",
+      "detail": "Xem ở task 4.1 (room2): \"online\":1 và packets tăng. Cần Room2 online (bước 2 xong) và app đang Bắt đầu, Phòng số = 2",
+      "type": "shell",
+      "command": "$m = (Get-Content '${workspaceFolder}\\gateway\\config.json' -Raw | ConvertFrom-Json).local_mqtt; & 'C:\\Program Files\\mosquitto\\mosquitto_pub.exe' -h 127.0.0.1 -u $m.username -P $m.password -t cmnd/room2/RoomBle -n; 'Đã gửi RoomBle – xem kết quả ở task 4.1 (room2)'",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "problemMatcher": []
+    },
+    {
+      "label": "5.6 App điện thoại: chiếu màn hình lên PC (scrcpy) để quay video",
+      "detail": "Cần 5.1 (scrcpy) và cáp USB. Cửa sổ scrcpy đưa vào video demo",
+      "type": "shell",
+      "command": "$env:ADB = 'C:\\Android\\platform-tools\\adb.exe'; scrcpy --stay-awake --window-title 'Room2 - phone_cam_ble' --max-size 1024",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "isBackground": true,
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "5.7 App điện thoại: xem log lỗi (adb logcat)",
+      "detail": "Khi app tự tắt hoặc báo lỗi: chạy task này, mở lại app, gửi đoạn log có 'FATAL' hoặc 'phonecam'",
+      "type": "shell",
+      "command": "$adb = 'C:\\Android\\platform-tools\\adb.exe'; & $adb logcat -c; & $adb logcat AndroidRuntime:E vn.hcmut.smartroom.phonecam:V '*:S'",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "isBackground": true,
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+
+    // ============================================================ 6. Cập nhật sau này
+    {
+      "label": "6.1 Nạp lại chỉ room.be (chọn phòng)",
+      "detail": "Sau khi sửa room1_tasmota/room.be",
+      "type": "shell",
+      "command": "py -3.13 tools/upload_be.py ../room1_tasmota/room.be --node ${input:room} --restart",
+      "options": {"cwd": "${workspaceFolder}/gateway", "env": {"PYTHONUTF8": "1"}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "6.2 TinyML: huấn luyện + xuất mô hình",
+      "detail": "Ghi đè room1_tasmota/tinyml_model.be, docs/tinyml_model.json, docs/tinyml_report.json. Sau đó chạy 6.3 cho cả room1 và room2",
+      "type": "shell",
+      "command": "py -3.13 tools/train_tinyml.py --simulate --out-dir ..",
+      "options": {"cwd": "${workspaceFolder}/gateway", "env": {"PYTHONUTF8": "1"}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "6.3 TinyML: nạp tinyml_model.be vào mạch (chọn phòng)",
+      "type": "shell",
+      "command": "py -3.13 tools/upload_be.py ../room1_tasmota/tinyml_model.be --node ${input:room} --restart",
+      "options": {"cwd": "${workspaceFolder}/gateway", "env": {"PYTHONUTF8": "1"}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    },
+    {
+      "label": "6.4 OTA: nạp firmware mới cho mạch từ Gateway (chọn phòng)",
+      "detail": "Sau 2.1, cần 3.1 đang chạy và mạch online. URL dùng IP PC tự dò. Xem kết quả ở 4.1. (Minh chứng T14 nên làm qua shared attributes trên CoreIOT)",
+      "type": "shell",
+      "command": "$m = (Get-Content '${workspaceFolder}\\gateway\\config.json' -Raw | ConvertFrom-Json).local_mqtt; $e = @{room1='tasmota32s3-room'; room2='tasmota32s3-room-ble'}['${input:room}']; $ip = (Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1).IPv4Address.IPAddress; $url = 'http://' + $ip + ':8080/firmware/' + $e + '.bin';$p='C:\\Program Files\\mosquitto\\mosquitto_pub.exe'; & $p -h 127.0.0.1 -u $m.username -P $m.password -t cmnd/${input:room}/OtaUrl -m $url; & $p -h 127.0.0.1 -u $m.username -P $m.password -t cmnd/${input:room}/Upgrade -m 1; Write-Host ('Đã gửi OtaUrl ' + $url + ' + Upgrade 1 – xem log ở task 4.1')",
+      "options": {"shell": {"executable": "powershell.exe", "args": ["-NoProfile", "-Command"]}},
+      "presentation": {"panel": "dedicated", "reveal": "always"},
+      "problemMatcher": []
+    }
+  ]
+}
